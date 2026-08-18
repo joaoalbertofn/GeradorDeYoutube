@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { GeneratedChannel, GenerationPhase } from '../../types';
-import { ChevronDown, ChevronUp, Bell, CheckCircle2, UserCheck, Share2 } from 'lucide-react';
+import { ChevronRight, Bell, CheckCircle2 } from 'lucide-react';
+import { ChannelAboutModal } from './ChannelAboutModal';
 
 interface ChannelHeaderProps {
   channel: GeneratedChannel | null;
@@ -15,7 +16,7 @@ export const ChannelHeader: React.FC<ChannelHeaderProps> = ({
   phase,
   userPhoto,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
 
   const isTextRevealed = 
     phase === 'phase1_text' || 
@@ -66,23 +67,19 @@ export const ChannelHeader: React.FC<ChannelHeaderProps> = ({
                   {channel?.handle} • <span className="text-white font-semibold">{channel?.subscribers}</span> • {channel?.videoCount}
                 </p>
 
-                {/* Short Description & Ler Mais toggle */}
+                {/* Short Description & ...mais trigger modal YouTube real */}
                 <div className="pt-1">
-                  <p className="text-xs text-neutral-300 leading-relaxed max-w-xl">
-                    {isExpanded ? channel?.descriptionFull : channel?.descriptionShort}
-                  </p>
+                  <div className="text-xs text-neutral-300 leading-relaxed max-w-xl line-clamp-2">
+                    {channel?.descriptionShort}
+                  </div>
                   
                   <button
                     type="button"
-                    onClick={() => setIsExpanded(!isExpanded)}
-                    className="inline-flex items-center space-x-1 text-xs text-neutral-400 hover:text-white font-semibold mt-1 transition-colors group"
+                    onClick={() => setIsAboutModalOpen(true)}
+                    className="inline-flex items-center space-x-1 text-xs text-neutral-400 hover:text-white font-bold mt-1 transition-colors group cursor-pointer"
                   >
-                    <span>{isExpanded ? 'Mostrar menos' : '...mais'}</span>
-                    {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white" />
-                    )}
+                    <span>...mais</span>
+                    <ChevronRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white" />
                   </button>
                 </div>
               </>
@@ -98,14 +95,14 @@ export const ChannelHeader: React.FC<ChannelHeaderProps> = ({
             <>
               <button
                 type="button"
-                className="bg-white hover:bg-neutral-200 text-black font-semibold text-xs px-4 py-2 rounded-full flex items-center space-x-1.5 transition-all shadow active:scale-95"
+                className="bg-white hover:bg-neutral-200 text-black font-semibold text-xs px-4 py-2 rounded-full flex items-center space-x-1.5 transition-all shadow active:scale-95 cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5 text-black" />
                 <span>Inscrito</span>
               </button>
               <button
                 type="button"
-                className="bg-[#272727] hover:bg-[#333333] border border-[#3f3f3f] text-neutral-200 font-semibold text-xs px-3.5 py-2 rounded-full transition-all active:scale-95"
+                className="bg-[#272727] hover:bg-[#333333] border border-[#3f3f3f] text-neutral-200 font-semibold text-xs px-3.5 py-2 rounded-full transition-all active:scale-95 cursor-pointer"
               >
                 <span>Seja membro</span>
               </button>
@@ -114,16 +111,13 @@ export const ChannelHeader: React.FC<ChannelHeaderProps> = ({
         </div>
       </div>
 
-      {/* Expanded Description Modal Box if open */}
-      {isExpanded && isTextRevealed && channel && (
-        <div className="mt-3 p-4 bg-[#1f1f1f] border border-[#333] rounded-xl space-y-2 animate-fadeIn text-xs text-neutral-200 whitespace-pre-line leading-relaxed">
-          <div className="flex items-center justify-between border-b border-[#333] pb-2 font-bold text-white">
-            <span>Estratégia Completa de Posicionamento</span>
-            <span className="text-[10px] text-red-400 bg-red-950/50 px-2 py-0.5 rounded border border-red-800/40">Gerado por IA</span>
-          </div>
-          {channel.descriptionFull}
-        </div>
-      )}
+      {/* YouTube Real "Sobre / About" Modal */}
+      <ChannelAboutModal
+        isOpen={isAboutModalOpen}
+        onClose={() => setIsAboutModalOpen(false)}
+        channel={channel}
+        userPhoto={userPhoto}
+      />
     </div>
   );
 };

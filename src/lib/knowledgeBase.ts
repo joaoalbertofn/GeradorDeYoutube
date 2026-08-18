@@ -1,50 +1,49 @@
 import fs from 'fs';
 import path from 'path';
 
-export interface KnowledgeBaseExample {
-  folderName: string;
-  nicho: string;
-  especializacao: string;
-  dorPrincipal: string;
-  desejoPrincipal: string;
-  diferencial: string;
-  maiorMito: string;
-  banner: {
-    titulo: string;
-    subtitulo: string;
-  };
-  titulosExemplo: string[];
+export interface MarkdownFileExample {
+  fileName: string;
+  content: string;
 }
 
 /**
- * Utility to dynamically read all training examples from /knowledge-base folder
+ * Helper function to recursively find all .md files in knowledge-base folder
  */
-export function getKnowledgeBaseExamples(): KnowledgeBaseExample[] {
+function findAllMarkdownFiles(dir: string): string[] {
+  let results: string[] = [];
+  if (!fs.existsSync(dir)) return results;
+
+  const list = fs.readdirSync(dir, { withFileTypes: true });
+  for (const file of list) {
+    const fullPath = path.join(dir, file.name);
+    if (file.isDirectory()) {
+      results = results.concat(findAllMarkdownFiles(fullPath));
+    } else if (file.isFile() && file.name.endsWith('.md')) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+/**
+ * Dynamically reads all Markdown (.md) training files from /knowledge-base folder
+ */
+export function getKnowledgeBaseMarkdownExamples(): MarkdownFileExample[] {
   try {
     const kbDir = path.join(process.cwd(), 'knowledge-base');
-    if (!fs.existsSync(kbDir)) {
-      return [];
-    }
+    const mdFilePaths = findAllMarkdownFiles(kbDir);
 
-    const subfolders = fs.readdirSync(kbDir, { withFileTypes: true })
-      .filter((dirent) => dirent.isDirectory())
-      .map((dirent) => dirent.name);
+    const examples: MarkdownFileExample[] = [];
 
-    const examples: KnowledgeBaseExample[] = [];
-
-    for (const folder of subfolders) {
-      const jsonPath = path.join(kbDir, folder, 'dados.json');
-      if (fs.existsSync(jsonPath)) {
-        try {
-          const raw = fs.readFileSync(jsonPath, 'utf-8');
-          const data = JSON.parse(raw);
-          examples.push({
-            folderName: folder,
-            ...data,
-          });
-        } catch (err) {
-          console.warn(`Erro ao ler dados.json da pasta knowledge-base/${folder}:`, err);
-        }
+    for (const filePath of mdFilePaths) {
+      try {
+        const content = fs.readFileSync(filePath, 'utf-8');
+        examples.push({
+          fileName: path.basename(filePath),
+          content: content.trim(),
+        });
+      } catch (err) {
+        console.warn(`Erro ao ler arquivo Markdown ${filePath}:`, err);
       }
     }
 
@@ -56,29 +55,26 @@ export function getKnowledgeBaseExamples(): KnowledgeBaseExample[] {
 }
 
 /**
- * Format loaded examples as a clean text prompt snippet for Gemini Few-Shot Training
+ * Formats all loaded Markdown files into a consolidated "DIRETRIZ DE OURO MULTI-NICHO"
+ * for Gemini Few-Shot Training & Business Rules Reinforcement.
  */
 export function getFormattedKnowledgeBasePrompt(): string {
-  const examples = getKnowledgeBaseExamples();
+  const examples = getKnowledgeBaseMarkdownExamples();
   if (examples.length === 0) return '';
 
-  let promptSnippet = '\n--- BASE DE CONHECIMENTO & EXEMPLOS DE REFERÊNCIA (FEW-SHOT TRINNING) ---\n';
+  let promptSnippet = '\n=================================================================\n';
+  promptSnippet += '   BASE DE CONHECIMENTO & DIRETRIZ DE OURO DA METODOLOGIA (FEW-SHOT)\n';
+  promptSnippet += '=================================================================\n';
+  promptSnippet += 'Estude atentamente os exemplos reais abaixo para entender como a nossa metodologia transforma respostas do formulário em canais de altíssima conversão:\n\n';
+
   examples.forEach((ex, idx) => {
-    promptSnippet += `EXEMPLO DE REFERÊNCIA #${idx + 1} (${ex.nicho}):\n`;
-    promptSnippet += `- Especialização: ${ex.especializacao}\n`;
-    promptSnippet += `- Dor: ${ex.dorPrincipal}\n`;
-    promptSnippet += `- Desejo: ${ex.desejoPrincipal}\n`;
-    promptSnippet += `- Diferencial: ${ex.diferencial}\n`;
-    promptSnippet += `- Maior Mito: ${ex.maiorMito}\n`;
-    promptSnippet += `- Banner Título: "${ex.banner?.titulo}"\n`;
-    promptSnippet += `- Banner Subtítulo: "${ex.banner?.subtitulo}"\n`;
-    promptSnippet += `- Títulos Magnéticos de Exemplo:\n`;
-    ex.titulosExemplo.forEach((t) => {
-      promptSnippet += `  * ${t}\n`;
-    });
-    promptSnippet += '\n';
+    promptSnippet += `--- EXEMPLO DE REFERÊNCIA #${idx + 1} (${ex.fileName}) ---\n`;
+    promptSnippet += `${ex.content}\n\n`;
   });
-  promptSnippet += '--------------------------------------------------------------\n';
+
+  promptSnippet += '=================================================================\n';
+  promptSnippet += 'FIM DA BASE DE CONHECIMENTO\n';
+  promptSnippet += '=================================================================\n\n';
 
   return promptSnippet;
 }

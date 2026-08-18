@@ -2,17 +2,19 @@
 
 import React, { useRef, useState } from 'react';
 import { GeneratedChannel, FormData } from '../../types';
+import { PDFDocumentTemplate } from '../pdf/PDFDocumentTemplate';
 import { 
-  FileText, 
   X, 
   Download, 
   CheckCircle2, 
   Sparkles, 
   Zap,
-  Printer,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Calendar,
+  Award
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { generateBannerImageDataUrl, downloadBannerAsPng } from '@/lib/bannerImageGenerator';
 
 interface DossierModalProps {
   isOpen: boolean;
@@ -27,12 +29,12 @@ export const DossierModal: React.FC<DossierModalProps> = ({
   channel,
   formData,
 }) => {
-  const dossierRef = useRef<HTMLDivElement>(null);
+  const printContainerRef = useRef<HTMLDivElement>(null);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
 
   if (!isOpen || !channel) return null;
 
-  // Real PDF Export using html2pdf.js (with dynamic client-side import)
+  // Real PDF Export using html2pdf.js with dedicated A4 Template
   const handleDownloadPDF = async () => {
     setIsExportingPDF(true);
 
@@ -52,11 +54,11 @@ export const DossierModal: React.FC<DossierModalProps> = ({
       const html2pdfModule = await import('html2pdf.js');
       const html2pdf = html2pdfModule.default || html2pdfModule;
 
-      const element = dossierRef.current;
+      const element = printContainerRef.current;
       if (!element) return;
 
       const opt = {
-        margin: [10, 10, 10, 10],
+        margin: 0,
         filename: `Dossie_Estrategico_YouTube_${channel.channelName.replace(/\s+/g, '_')}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, logging: false },
@@ -115,6 +117,14 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+      
+      {/* Off-screen Printable Template for html2pdf.js */}
+      <div className="absolute left-[-9999px] top-[-9999px]">
+        <div ref={printContainerRef}>
+          <PDFDocumentTemplate channel={channel} formData={formData} />
+        </div>
+      </div>
+
       <div className="bg-[#181818] border border-[#333] rounded-2xl max-w-2xl w-full text-neutral-100 shadow-2xl overflow-hidden my-8">
         
         {/* Header Modal */}
@@ -140,10 +150,10 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
           </p>
         </div>
 
-        {/* Content Body Printable Container */}
-        <div ref={dossierRef} className="p-6 space-y-6 max-h-[60vh] overflow-y-auto bg-[#181818] text-neutral-100">
+        {/* Content Body Preview Container */}
+        <div className="p-6 space-y-6 max-h-[60vh] overflow-y-auto bg-[#181818] text-neutral-100">
           
-          {/* Document Header for PDF Print */}
+          {/* Document Header for Modal */}
           <div className="border-b border-[#333] pb-4 flex items-center justify-between">
             <div>
               <span className="text-[10px] text-red-500 font-bold uppercase tracking-widest">Relatório Estratégico de Posicionamento</span>
@@ -152,7 +162,7 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
             </div>
             <div className="text-right">
               <span className="text-[10px] bg-red-950 border border-red-800 text-red-400 px-2 py-0.5 rounded font-mono font-bold">
-                GERADO VIA GEMINI IA
+                FORMATO A4 (2 PÁGINAS)
               </span>
             </div>
           </div>
@@ -171,19 +181,34 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
               <h3 className="font-bold text-white text-base">{channel.channelName}</h3>
               <p className="text-xs text-neutral-400">{channel.handle} • {formData.specialization}</p>
               <span className="inline-block mt-1 text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded-full font-semibold">
-                Status: Posicionamento Validade por IA
+                Status: Posicionamento Validado por IA
               </span>
             </div>
           </div>
 
-          {/* Banner Strategy */}
-          <div className="p-4 bg-[#111] rounded-xl border border-[#272727] space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-red-400 flex items-center space-x-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Promessa do Banner</span>
-            </h4>
-            <p className="text-sm font-bold text-white">{channel.bannerTitle}</p>
-            <p className="text-xs text-neutral-300">{channel.bannerSubtitle}</p>
+          {/* PDF Structure Preview Highlights */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="p-3.5 bg-[#111] rounded-xl border border-[#272727] space-y-1.5">
+              <span className="text-[9px] font-bold text-red-400 uppercase tracking-widest flex items-center space-x-1">
+                <Sparkles className="w-3 h-3" />
+                <span>Página 1 do PDF</span>
+              </span>
+              <p className="text-xs font-bold text-white">Visual do Canal + 8 Títulos</p>
+              <p className="text-[11px] text-neutral-400">
+                Banner em destaque, perfil do especialista e os 8 títulos magnéticos prontos para gravação.
+              </p>
+            </div>
+
+            <div className="p-3.5 bg-[#111] rounded-xl border border-[#272727] space-y-1.5">
+              <span className="text-[9px] font-bold text-amber-400 uppercase tracking-widest flex items-center space-x-1">
+                <Award className="w-3 h-3" />
+                <span>Página 2 do PDF</span>
+              </span>
+              <p className="text-xs font-bold text-white">Caso de Aluno + Agendamento</p>
+              <p className="text-[11px] text-neutral-400">
+                Prova social com resultado de aluno e chamada direta para agendamento de consultoria via QR Code.
+              </p>
+            </div>
           </div>
 
           {/* 8 Magnetic Titles Summary */}
@@ -230,15 +255,34 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
 
         {/* Footer Actions */}
         <div className="p-4 bg-[#111] border-t border-[#333] flex flex-col sm:flex-row items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={handleDownloadTXT}
-            className="w-full sm:w-auto px-4 py-2 rounded-lg border border-[#333] text-xs font-semibold text-neutral-300 hover:bg-[#222] transition-colors flex items-center justify-center space-x-1.5"
-            title="Baixar versão legível em formato texto .txt"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-neutral-400" />
-            <span>Baixar em TXT</span>
-          </button>
+          <div className="flex items-center space-x-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleDownloadTXT}
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-lg border border-[#333] text-xs font-semibold text-neutral-300 hover:bg-[#222] transition-colors flex items-center justify-center space-x-1.5"
+              title="Baixar versão legível em formato texto .txt"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-neutral-400" />
+              <span>Baixar em TXT</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const bannerUrl = channel.bannerUrl || generateBannerImageDataUrl({
+                  sloganText: channel.bannerSubtitle || 'Se inscreva para conquistar seus próximos 100 clientes',
+                  subtextNote: channel.bannerNote || '(Te mostro o método exato passo a passo)',
+                  niche: channel.bannerTitle || '',
+                });
+                downloadBannerAsPng(bannerUrl, channel.channelName || 'YouTube');
+              }}
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-lg border border-red-900/50 bg-red-950/30 text-xs font-semibold text-red-300 hover:bg-red-900/50 transition-colors flex items-center justify-center space-x-1.5"
+              title="Baixar imagem da capa do banner em alta resolução (PNG 2560x700)"
+            >
+              <Download className="w-3.5 h-3.5 text-red-400" />
+              <span>Baixar Capa (PNG)</span>
+            </button>
+          </div>
 
           <div className="flex items-center space-x-2 w-full sm:w-auto">
             <button
@@ -255,7 +299,7 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
               className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-lg flex items-center justify-center space-x-2"
             >
               <Download className="w-4 h-4" />
-              <span>{isExportingPDF ? 'Gerando PDF...' : 'Baixar Dossiê em PDF'}</span>
+              <span>{isExportingPDF ? 'Gerando PDF A4...' : 'Baixar Dossiê em PDF'}</span>
             </button>
           </div>
         </div>

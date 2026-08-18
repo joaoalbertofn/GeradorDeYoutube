@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { GeneratedChannel, GenerationPhase, VideoItem } from '../../types';
-import { Play, Sparkles, CheckCircle2, Eye, Flame } from 'lucide-react';
+import { Play, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface VideoGridProps {
   channel: GeneratedChannel | null;
@@ -40,10 +40,11 @@ export const VideoGrid: React.FC<VideoGridProps> = ({
       {/* Grid of 8 Video Cards (4 Cols Desktop, 1-2 Mobile) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
         {channel
-          ? channel.videos.map((video) => (
+          ? channel.videos.map((video, idx) => (
               <VideoCard
                 key={video.id}
                 video={video}
+                index={idx}
                 channelName={channel.channelName}
                 isTitlesRevealed={isTitlesRevealed}
                 userPhoto={userPhoto}
@@ -59,6 +60,7 @@ export const VideoGrid: React.FC<VideoGridProps> = ({
 
 interface VideoCardProps {
   video: VideoItem;
+  index: number;
   channelName: string;
   isTitlesRevealed: boolean;
   userPhoto: string | null;
@@ -66,57 +68,88 @@ interface VideoCardProps {
 
 const VideoCard: React.FC<VideoCardProps> = ({
   video,
+  index,
   channelName,
   isTitlesRevealed,
   userPhoto,
 }) => {
+  // Check if thumbnailUrl is a real AI generated base64 image (from Gemini API)
+  const isBase64Ai = video.thumbnailUrl && (video.thumbnailUrl.startsWith('data:image/jpeg') || video.thumbnailUrl.startsWith('data:image/png'));
+  
+  // Text overlay to display (2-3 words in PT-BR)
+  const textOverlay = (video.thumbnailTextPt || '').trim().toUpperCase() || 'MÉTODO REVELADO';
+
+  // Fallback background image if thumbnailUrl is missing or data URI
+  const bgImage = (video.thumbnailUrl && !video.thumbnailUrl.startsWith('data:image/svg+xml'))
+    ? video.thumbnailUrl
+    : 'https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=800&q=80';
+
   return (
     <div className="group flex flex-col space-y-2.5 cursor-pointer">
       {/* Thumbnail Area */}
-      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-[#282828] border border-[#272727] group-hover:border-red-500/50 transition-all shadow-md">
+      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-[#18181b] border border-[#272727] group-hover:border-red-500/60 transition-all shadow-lg">
         {video.isThumbnailRevealed ? (
-          <div className="relative w-full h-full animate-fadeIn">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={video.thumbnailUrl}
-              alt={video.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            />
-            
-            {/* Dark Gradient Overlay for Thumbnail High Contrast */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30" />
+          <div className="relative w-full h-full animate-fadeIn select-none">
+            {isBase64Ai ? (
+              /* Real AI Generated Image from Gemini */
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={video.thumbnailUrl}
+                alt={video.title}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              />
+            ) : (
+              /* Contextual Wes McDowell Wes Composite Thumbnail (Native HTML) */
+              <div className="relative w-full h-full overflow-hidden">
+                {/* 1. Contextual Background Image */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={bgImage}
+                  alt={video.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 brightness-90"
+                />
 
-            {/* Tag Badge Top Left */}
-            <div className="absolute top-2 left-2 bg-red-600/90 backdrop-blur-sm text-white text-[9px] font-extrabold px-2 py-0.5 rounded shadow">
-              {video.tag}
-            </div>
+                {/* 2. High Contrast Gradient Overlay */}
+                <div className="absolute inset-0 bg-gradient-to-r from-black/95 via-black/75 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/30" />
 
-            {/* Duration Tag Bottom Right */}
-            <div className="absolute bottom-2 right-2 bg-black/80 text-white text-[10px] font-mono px-1.5 py-0.5 rounded">
-              {video.duration}
-            </div>
+                {/* 3. User Selfie Portrait (Right side) */}
+                {userPhoto && (
+                  <div className="absolute right-2 top-2 bottom-2 w-[38%] rounded-lg overflow-hidden border-2 border-red-500/80 shadow-2xl bg-neutral-900 z-10 shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={userPhoto}
+                      alt="Avatar"
+                      className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                    />
+                  </div>
+                )}
 
-            {/* Integrated Avatar Badge Bottom Left */}
-            <div className="absolute bottom-2 left-2 flex items-center space-x-1 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/20">
-              {userPhoto ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={userPhoto} alt="Rosto" className="w-4 h-4 rounded-full object-cover" />
-              ) : (
-                <div className="w-4 h-4 rounded-full bg-red-600 flex items-center justify-center text-[9px] font-bold text-white">
-                  {channelName.charAt(0)}
+                {/* 4. Bold Portuguese Impact Text (Left side) */}
+                <div className="absolute left-3 top-5 bottom-3 right-[42%] flex flex-col justify-center space-y-0.5 z-10">
+                  <span className="text-white font-black text-xs sm:text-sm md:text-base leading-tight uppercase tracking-tight drop-shadow-[0_3px_6px_rgba(0,0,0,0.95)] font-sans">
+                    {textOverlay}
+                  </span>
                 </div>
-              )}
-              <span className="text-[9px] text-white font-medium truncate max-w-[80px]">
-                {channelName}
-              </span>
-            </div>
+
+                {/* 5. Tag Badge Top Left */}
+                <div className="absolute top-2 left-2 bg-red-600/90 backdrop-blur-sm text-white text-[9px] font-black px-2 py-0.5 rounded shadow z-10">
+                  {video.tag}
+                </div>
+
+                {/* 6. Duration Tag Bottom Right */}
+                <div className="absolute bottom-2 right-2 bg-black/80 text-white text-[9px] font-mono px-1.5 py-0.5 rounded z-10">
+                  {video.duration}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           /* Thumbnail Skeleton Pulse */
           <div className="w-full h-full bg-[#282828] animate-pulse flex items-center justify-center">
-            <div className="flex flex-col items-center space-y-1 text-neutral-600 text-[10px]">
-              <Sparkles className="w-4 h-4 animate-spin" style={{ animationDuration: '4s' }} />
-              <span>Gerando thumb...</span>
+            <div className="flex flex-col items-center space-y-1 text-neutral-500 text-[10px]">
+              <Sparkles className="w-4 h-4 animate-spin text-red-500" style={{ animationDuration: '3s' }} />
+              <span className="font-medium">Criando thumbnail estratégica...</span>
             </div>
           </div>
         )}

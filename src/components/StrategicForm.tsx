@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useRef } from 'react';
 import { FormData, GenerationPhase } from '../types';
 import { NicheExamplesPopover } from './NicheExamplesPopover';
@@ -10,9 +8,11 @@ import {
   Sparkles, 
   CheckCircle2, 
   X,
-  FileText,
   Zap,
-  RotateCcw
+  RotateCcw,
+  RefreshCw,
+  Save,
+  BookmarkCheck
 } from 'lucide-react';
 
 interface StrategicFormProps {
@@ -21,9 +21,51 @@ interface StrategicFormProps {
   phase: GenerationPhase;
   buttonText: string;
   onSubmit: (e: React.FormEvent) => void;
-  onDownloadDossier: () => void;
   onClearCache?: () => void;
+  onSaveTestProfile?: () => void;
+  onLoadTestProfile?: () => void;
+  hasSavedProfile?: boolean;
+  toastMessage?: string | null;
 }
+
+// Compress uploaded profile photos to max 350x350 (JPEG 0.85) to prevent LocalStorage quota overflow
+const compressImage = (file: File, maxWidth = 350, maxHeight = 350): Promise<string> => {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        } else {
+          resolve(e.target?.result as string);
+        }
+      };
+      img.onerror = () => resolve(e.target?.result as string);
+      img.src = e.target?.result as string;
+    };
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+};
 
 export const StrategicForm: React.FC<StrategicFormProps> = ({
   formData,
@@ -31,25 +73,29 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
   phase,
   buttonText,
   onSubmit,
-  onDownloadDossier,
   onClearCache,
+  onSaveTestProfile,
+  onLoadTestProfile,
+  hasSavedProfile,
+  toastMessage,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const isFormLocked = phase !== 'idle' && phase !== 'complete';
-  const isComplete = phase === 'complete';
+  
+  // Form is locked ONLY while generation is in progress, NEVER after completion
+  const isGenerating = phase !== 'idle' && phase !== 'complete';
+  const hasGenerated = phase === 'complete';
 
   const handleChange = (field: keyof FormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData((prev) => ({ ...prev, profilePhoto: reader.result as string }));
-      };
-      reader.readAsDataURL(file);
+      const compressed = await compressImage(file);
+      if (compressed) {
+        setFormData((prev) => ({ ...prev, profilePhoto: compressed }));
+      }
     }
   };
 
@@ -61,34 +107,72 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-[#121212] border-r border-[#272727] text-neutral-200 overflow-y-auto">
-      {/* Form Header Title Banner */}
-      <div className="p-4 sm:p-5 border-b border-[#272727] bg-[#181818]/60 sticky top-0 backdrop-blur-md z-10 flex items-center justify-between">
-        <div>
-          <div className="flex items-center space-x-2 text-[11px] font-semibold uppercase tracking-wider text-red-500 mb-1">
-            <Zap className="w-3.5 h-3.5 fill-red-500" />
+      {/* Form Header Title Banner & Quick Dev Tools */}
+      <div className="p-4 md:p-5 border-b border-[#272727] bg-[#181818]/80 sticky top-0 backdrop-blur-md z-10">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center space-x-2 text-xs font-semibold uppercase tracking-wider text-red-500 shrink-0">
+            <Zap className="w-4 h-4 fill-red-500" />
             <span>Configuração Estratégica</span>
           </div>
-          <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight leading-tight">
-            Crie seu Canal no YouTube com IA
-          </h1>
+
+          {/* Quick Testing & Cache Buttons */}
+          <div className="flex items-center space-x-1.5 shrink-0">
+            {onLoadTestProfile && (
+              <button
+                type="button"
+                onClick={onLoadTestProfile}
+                disabled={isGenerating}
+                className="flex items-center space-x-1 text-xs text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-2.5 py-1 rounded-lg transition-all disabled:opacity-50 font-medium"
+                title="Preencher formulário com dados de teste salvos"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{hasSavedProfile ? 'Meu Perfil' : 'Preencher Teste'}</span>
+              </button>
+            )}
+
+            {onSaveTestProfile && (
+              <button
+                type="button"
+                onClick={onSaveTestProfile}
+                disabled={isGenerating}
+                className="flex items-center space-x-1 text-xs text-neutral-300 hover:text-white bg-[#222] hover:bg-[#2a2a2a] border border-[#3f3f3f] px-2 py-1 rounded-lg transition-all disabled:opacity-50"
+                title="Salvar preenchimento atual como perfil de teste padrão"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Salvar Perfil</span>
+              </button>
+            )}
+
+            {onClearCache && (
+              <button
+                type="button"
+                onClick={onClearCache}
+                disabled={isGenerating}
+                className="flex items-center space-x-1 text-xs text-neutral-400 hover:text-red-400 bg-[#222] hover:bg-[#2a2a2a] border border-[#3f3f3f] px-2 py-1 rounded-lg transition-all disabled:opacity-50"
+                title="Limpar formulário"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Resetar</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {onClearCache && (
-          <button
-            type="button"
-            onClick={onClearCache}
-            disabled={isFormLocked}
-            className="text-[11px] text-neutral-400 hover:text-red-400 flex items-center space-x-1 border border-[#333] hover:border-red-900/60 bg-[#161616] px-2 py-1 rounded transition-all disabled:opacity-50"
-            title="Limpar formulário e apagar rascunho salvo"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span className="hidden sm:inline">Limpar Rascunho</span>
-          </button>
+        <h1 className="text-lg md:text-xl font-bold text-white tracking-tight">
+          Crie seu Canal do YouTube com IA
+        </h1>
+
+        {/* Toast feedback message */}
+        {toastMessage && (
+          <div className="mt-2 px-3 py-1.5 bg-emerald-500/15 border border-emerald-500/40 rounded-lg text-emerald-400 text-xs flex items-center space-x-2 animate-fadeIn">
+            <BookmarkCheck className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span className="font-medium">{toastMessage}</span>
+          </div>
         )}
       </div>
 
       {/* Form Content */}
-      <form onSubmit={onSubmit} className="p-4 sm:p-5 space-y-5 flex-1">
+      <form onSubmit={onSubmit} className="p-6 space-y-6 flex-1">
         {/* 1. Upload de Foto de Perfil */}
         <div className="space-y-2">
           <label className="block text-xs font-semibold text-neutral-200 flex items-center justify-between">
@@ -100,9 +184,9 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           </label>
 
           <div
-            onClick={() => !isFormLocked && fileInputRef.current?.click()}
+            onClick={() => !isGenerating && fileInputRef.current?.click()}
             className={`relative flex items-center justify-center p-4 border-2 border-dashed rounded-xl transition-all ${
-              isFormLocked ? 'opacity-60 cursor-not-allowed border-[#3f3f3f]' : 'cursor-pointer border-[#3f3f3f] hover:border-red-500/60 bg-[#181818] hover:bg-[#1f1f1f]'
+              isGenerating ? 'opacity-60 cursor-not-allowed border-[#3f3f3f]' : 'cursor-pointer border-[#3f3f3f] hover:border-red-500/60 bg-[#181818] hover:bg-[#1f1f1f]'
             }`}
           >
             <input
@@ -110,7 +194,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
               ref={fileInputRef}
               onChange={handlePhotoUpload}
               accept="image/*"
-              disabled={isFormLocked}
+              disabled={isGenerating}
               className="hidden"
             />
 
@@ -123,7 +207,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
                     alt="Preview de Perfil"
                     className="w-full h-full object-cover"
                   />
-                  {!isFormLocked && (
+                  {!isGenerating && (
                     <button
                       type="button"
                       onClick={handleRemovePhoto}
@@ -160,7 +244,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
         </div>
 
         {/* 2 & 3: Nome e E-mail */}
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* 2. Nome Completo */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -174,7 +258,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
               <input
                 type="text"
                 required
-                disabled={isFormLocked}
+                disabled={isGenerating}
                 value={formData.fullName}
                 onChange={(e) => handleChange('fullName', e.target.value)}
                 placeholder="Ex: Dra. Patricia Silva / João Alberto"
@@ -196,7 +280,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
               <input
                 type="email"
                 required
-                disabled={isFormLocked}
+                disabled={isGenerating}
                 value={formData.email}
                 onChange={(e) => handleChange('email', e.target.value)}
                 placeholder="seuemail@empresa.com"
@@ -215,7 +299,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <input
             type="text"
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.niche}
             onChange={(e) => handleChange('niche', e.target.value)}
             placeholder="Ex: Nutrição, Advocacia, Programação, Finanças, Odontologia, Marketing..."
@@ -223,7 +307,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* 5. Especialização / Subnicho com Sugestão A */}
+        {/* 5. Especialização / Subnicho com Sugestão IA */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -240,7 +324,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <textarea
             rows={2}
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.specialization}
             onChange={(e) => handleChange('specialization', e.target.value)}
             placeholder="Descreva quem você ajuda e qual o meio..."
@@ -248,7 +332,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* 6. Principal dor dos clientes com Sugestão A */}
+        {/* 6. Principal dor dos clientes */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -265,7 +349,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <textarea
             rows={2}
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.mainPain}
             onChange={(e) => handleChange('mainPain', e.target.value)}
             placeholder="O que tira o sono da sua audiência hoje?..."
@@ -273,7 +357,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* 7. Principal desejo resolvido com Sugestão A */}
+        {/* 7. Principal desejo resolvido */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -290,7 +374,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <textarea
             rows={2.5}
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.mainDesire}
             onChange={(e) => handleChange('mainDesire', e.target.value)}
             placeholder="Qual a grande transformação ou cenário dos sonhos entregue?..."
@@ -298,7 +382,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* 8. Pelo que você é conhecido(a)? com Sugestão A */}
+        {/* 8. Pelo que você é conhecido(a)? */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -315,7 +399,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <textarea
             rows={2}
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.knownFor}
             onChange={(e) => handleChange('knownFor', e.target.value)}
             placeholder="Qual seu método ou diferencial marcante no mercado?..."
@@ -323,7 +407,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* 9. O perfil do cliente ideal com Sugestão A */}
+        {/* 9. O perfil do cliente ideal */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -340,7 +424,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <textarea
             rows={2}
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.idealClient}
             onChange={(e) => handleChange('idealClient', e.target.value)}
             placeholder="Quem é o cliente que tem facilidade e ama atender?..."
@@ -348,7 +432,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* 10. O maior mito do mercado com Sugestão A */}
+        {/* 10. O maior mito do mercado */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
@@ -365,7 +449,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           <textarea
             rows={2}
             required
-            disabled={isFormLocked}
+            disabled={isGenerating}
             value={formData.marketMyth}
             onChange={(e) => handleChange('marketMyth', e.target.value)}
             placeholder="Qual a mentira popular que você desmente no seu nicho?..."
@@ -373,40 +457,36 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
           />
         </div>
 
-        {/* Big Action Button */}
+        {/* Big Action Button (ALWAYS ALIVE FOR GENERATING & RE-GENERATING) */}
         <div className="pt-4 pb-6">
-          {!isComplete ? (
-            <button
-              type="submit"
-              disabled={isFormLocked}
-              className={`w-full py-4 px-6 rounded-xl font-bold text-sm tracking-wide transition-all shadow-lg flex items-center justify-center space-x-2 ${
-                isFormLocked
-                  ? 'bg-neutral-800 text-neutral-400 cursor-not-allowed border border-neutral-700'
-                  : 'bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white shadow-red-900/30 hover:shadow-red-600/40 border border-red-500/40 cursor-pointer'
-              }`}
-            >
-              {isFormLocked ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-neutral-400 border-t-transparent rounded-full animate-spin" />
-                  <span>{buttonText}</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-5 h-5 text-amber-300" />
-                  <span>Gerar Meu Canal</span>
-                </>
-              )}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onDownloadDossier}
-              className="w-full py-4 px-6 rounded-xl font-bold text-sm tracking-wide bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white shadow-lg shadow-emerald-900/30 border border-emerald-500/40 cursor-pointer transition-all flex items-center justify-center space-x-2 animate-bounce"
-            >
-              <FileText className="w-5 h-5" />
-              <span>Baixar Meu Dossiê Estratégico (PDF)</span>
-            </button>
-          )}
+          <button
+            type="submit"
+            disabled={isGenerating}
+            className={`w-full py-4 px-6 rounded-xl font-bold text-sm tracking-wide transition-all shadow-lg flex items-center justify-center space-x-2 ${
+              isGenerating
+                ? 'bg-neutral-800 text-neutral-400 cursor-not-allowed border border-neutral-700'
+                : hasGenerated
+                ? 'bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-700 hover:to-amber-700 text-white shadow-red-900/40 border border-red-500/40 cursor-pointer active:scale-[0.98]'
+                : 'bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white shadow-red-900/30 hover:shadow-red-600/40 border border-red-500/40 cursor-pointer'
+            }`}
+          >
+            {isGenerating ? (
+              <>
+                <div className="w-4 h-4 border-2 border-neutral-400 border-t-transparent rounded-full animate-spin" />
+                <span>{buttonText}</span>
+              </>
+            ) : hasGenerated ? (
+              <>
+                <RefreshCw className="w-5 h-5 text-amber-300" />
+                <span>Regerar Canal com Novas Alterações</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-5 h-5 text-amber-300" />
+                <span>Gerar Meu Canal</span>
+              </>
+            )}
+          </button>
         </div>
       </form>
     </div>

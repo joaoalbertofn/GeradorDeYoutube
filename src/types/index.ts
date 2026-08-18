@@ -9,6 +9,8 @@ export interface FormData {
   knownFor: string;
   idealClient: string;
   marketMyth: string;
+  website?: string;
+  instagram?: string;
 }
 
 export interface VideoItem {
@@ -21,6 +23,7 @@ export interface VideoItem {
   isThumbnailRevealed: boolean;
   tag: string;
   imagePromptEn?: string;
+  thumbnailTextPt?: string;
 }
 
 export interface GeneratedChannel {
@@ -28,12 +31,20 @@ export interface GeneratedChannel {
   handle: string;
   subscribers: string;
   videoCount: string;
+  totalViews: string;
+  joinedDate: string;
+  country: string;
+  email?: string;
+  website?: string;
+  instagram?: string;
   descriptionShort: string;
   descriptionFull: string;
   bannerTitle: string;
   bannerSubtitle: string;
+  bannerNote?: string;
   bannerGradient: string;
   bannerImagePromptEn?: string;
+  bannerUrl?: string;
   videos: VideoItem[];
 }
 

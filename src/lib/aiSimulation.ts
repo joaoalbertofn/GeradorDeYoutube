@@ -1,6 +1,9 @@
 import { FormData, GeneratedChannel, VideoItem } from '../types';
+import { generateBannerImageDataUrl } from './bannerImageGenerator';
 
-// Unsplash high quality curated photos per niche
+import { generateThumbnailImageDataUrl } from './thumbnailImageGenerator';
+
+// Unsplash high quality curated photos per niche (kept as fallback reference)
 const NICHE_IMAGES: Record<string, string[]> = {
   saude: [
     'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=800&q=80',
@@ -94,25 +97,56 @@ export function generateChannelData(data: FormData): GeneratedChannel {
   const mythClean = cleanText(rawMyth) || 'estar em todas as redes sociais ao mesmo tempo';
   const idealClean = cleanText(rawIdeal) || 'profissionais e experts com método validado';
 
-  // Dynamic Banner Slogan generation based on detailed user prompt
-  const bannerTitle = `${name.toUpperCase()} | YOUTUBE PARA NEGÓCIOS`;
-  const bannerSubtitle = rawDesire.length > 10 
-    ? `Vendas no Automático Sem Tráfego Pago • 1 Vídeo por Semana`
-    : `${desireClean} • Toda Terça e Quinta às 20h`;
+  // Intelligent Banner Slogan distillation following strict formula: "Se inscreva para [desejo]"
+  let shortDesirePhrase = cleanText(rawDesire);
+  if (shortDesirePhrase.length > 45) {
+    const firstClause = shortDesirePhrase.split(/[,.;\n]|\be\b/i)[0].trim();
+    if (firstClause.length >= 8 && firstClause.length <= 45) {
+      shortDesirePhrase = firstClause;
+    } else {
+      shortDesirePhrase = shortDesirePhrase.slice(0, 40).trim() + '...';
+    }
+  }
 
-  const descriptionShort = `Canal Oficial de ${name}. Especialista em ajudar você a superar ${painClean} e alcançar ${desireClean} através do YouTube.`;
+  // Clean starting prefixes
+  shortDesirePhrase = shortDesirePhrase.replace(/^se inscreva para /i, '');
+  shortDesirePhrase = shortDesirePhrase.replace(/^inscreva-se para /i, '');
+  shortDesirePhrase = shortDesirePhrase.replace(/^ter /i, '');
+  shortDesirePhrase = shortDesirePhrase.replace(/^alcançar /i, '');
+  shortDesirePhrase = shortDesirePhrase.replace(/^conseguir /i, '');
+
+  let bannerSubtitle = `Se inscreva para ${shortDesirePhrase.toLowerCase()}`;
+  let bannerNote = '(Te mostro a estratégia exata para alcançar esse objetivo)';
+
+  if (nicheLower.includes('market') || nicheLower.includes('venda') || nicheLower.includes('negóci') || nicheLower.includes('youtube')) {
+    bannerSubtitle = `Se inscreva para conquistar seus próximos 100 clientes`;
+    bannerNote = '(Te mostro a estratégia exata para atrair vendas no automático)';
+  } else if (nicheLower.includes('saúde') || nicheLower.includes('nutri') || nicheLower.includes('fit') || nicheLower.includes('emagre')) {
+    bannerSubtitle = `Se inscreva para perder 10kg em 90 dias`;
+    bannerNote = '(Sem passar fome e sem dietas malucas)';
+  } else if (nicheLower.includes('finan') || nicheLower.includes('invest') || nicheLower.includes('dinheiro')) {
+    bannerSubtitle = `Se inscreva para se aposentar em 12 meses`;
+    bannerNote = '(Construindo sua renda passiva com dividendos mensais)';
+  } else if (nicheLower.includes('tecnologia') || nicheLower.includes('program') || nicheLower.includes('dev')) {
+    bannerSubtitle = `Se inscreva para conquistar uma vaga remota`;
+    bannerNote = '(Te ensino os projetos exatos cobrados no mercado)';
+  }
+
+  const bannerTitle = bannerSubtitle;
+
+  const descriptionShort = `Bem-vindo(a)! Eu sou ${name}, especialista em te ajudar a superar ${painClean} e alcançar ${desireClean} através do YouTube.`;
   
-  const descriptionFull = `Bem-vindo(a) ao canal oficial de ${name}!\n\n` +
-    `🚀 POSICIONAMENTO DE ESTRATÉGICO:\n` +
-    `"${rawSpec || 'Ajudo profissionais e experts a atraírem novos clientes e vendas no digital através de vídeos estratégicos no YouTube.'}"\n\n` +
-    `📌 A GRANDE TRANSFORMAÇÃO QUE ENTREGAMOS:\n` +
-    `• Como sair da ${painClean} e construir uma esteira de vendas diárias.\n` +
-    `• Como alcançar ${desireClean}.\n` +
+  const descriptionFull = `Bem-vindo(a) ao meu canal oficial! Eu sou ${name}.\n\n` +
+    `🚀 MEU POSICIONAMENTO ESTRATÉGICO:\n` +
+    `"${rawSpec.startsWith('Eu') || rawSpec.startsWith('Te') ? rawSpec : 'Te ajudo a ' + specClean.toLowerCase() + ' através de vídeos estratégicos no YouTube.'}"\n\n` +
+    `📌 A GRANDE TRANSFORMAÇÃO QUE TE ENTREGO:\n` +
+    `• Como eu te ajudo a sair da ${painClean} e construir uma esteira de vendas diárias.\n` +
+    `• O caminho prático para você alcançar ${desireClean}.\n` +
     `• A verdade nua e crua desmistificando o mito: "${rawMyth || mythClean}".\n\n` +
     `🎯 PARA QUEM É ESTE CANAL:\n` +
     `${rawIdeal || idealClean}\n\n` +
-    `💡 DIFERENCIAL & METODOLOGIA:\n` +
-    `${rawKnown || knownClean}\n\n` +
+    `💡 MEU DIFERENCIAL & METODOLOGIA:\n` +
+    `${rawKnown || 'Possuo uma metodologia prática focada em conversão e resultados reais, sem enrolação e sem métricas de vaidade.'}\n\n` +
     `🔔 INSCREVA-SE E ATIVE O SININHO para receber vídeos novos todas as semanas!\n\n` +
     `📱 REDES SOCIAIS E CONTATO:\n` +
     `🌐 Instagram: @${cleanHandle}.oficial\n` +
@@ -121,14 +155,14 @@ export function generateChannelData(data: FormData): GeneratedChannel {
 
   // 8 magnetic titles customized specifically with the user's detailed answers
   const titlesTemplates = [
-    { title: `O Maior Mito Revelado: "${mythClean.slice(0, 50)}" (Por Que 90% Erram?)`, duration: '14:25', views: '3.892 visualizações', publishedAt: 'há 3 dias', tag: 'ALERTA DE MERCADO' },
-    { title: `Como Resolver a ${painClean.slice(0, 45)} Publicando Apenas 1 Vídeo Por Semana`, duration: '18:10', views: '7.340 visualizações', publishedAt: 'há 1 semana', tag: 'ESTRATÉGIA COMPROVADA' },
-    { title: `O Passo a Passo Para ${desireClean.slice(0, 50)} Sem Gastar Com Tráfego Pago`, duration: '22:04', views: '14.450 visualizações', publishedAt: 'há 2 semanas', tag: 'MÉTODO REVELADO' },
-    { title: `Quais Vídeos Realmente Trazem Clientes de Verdade (E Não Só Visualizações)?`, duration: '15:48', views: '8.120 visualizações', publishedAt: 'há 3 semanas', tag: 'VENDAS DIRETAS' },
-    { title: `Como Aplicar o Método: ${knownClean.slice(0, 40)} No Seu Negócio Hoje`, duration: '16:32', views: '11.980 visualizações', publishedAt: 'há 1 mês', tag: 'AULA PRÁTICA' },
-    { title: `O Perfil de Cliente Ideal Que Compra No Primeiro Vídeo (Como Atrair?)`, duration: '20:15', views: '9.730 visualizações', publishedAt: 'há 1 mês', tag: 'CASE DE SUCESSO' },
-    { title: `Como Ter Clientes Batendo Na Sua Porta Sem Ficar Refém do Instagram`, duration: '13:50', views: '16.210 visualizações', publishedAt: 'há 2 meses', tag: 'POSICIONAMENTO' },
-    { title: `Masterclass: O Guia Definitivo do YouTube Para Atrair Vendas No Automático`, duration: '34:12', views: '28.500 visualizações', publishedAt: 'há 2 meses', tag: 'MASTERCLASS' },
+    { title: `O Maior Mito Revelado: "${mythClean.slice(0, 50)}" (Por Que 90% Erram?)`, duration: '14:25', views: '3.892 visualizações', publishedAt: 'há 3 dias', tag: 'ALERTA DE MERCADO', thumbnailTextPt: 'O GRANDE ERRO' },
+    { title: `Como Resolver a ${painClean.slice(0, 45)} Publicando Apenas 1 Vídeo Por Semana`, duration: '18:10', views: '7.340 visualizações', publishedAt: 'há 1 semana', tag: 'ESTRATÉGIA COMPROVADA', thumbnailTextPt: '1 VÍDEO POR SEMANA' },
+    { title: `O Passo a Passo Para ${desireClean.slice(0, 50)} Sem Gastar Com Tráfego Pago`, duration: '22:04', views: '14.450 visualizações', publishedAt: 'há 2 semanas', tag: 'MÉTODO REVELADO', thumbnailTextPt: 'SEM TRÁFEGO PAGO' },
+    { title: `Quais Vídeos Realmente Trazem Clientes de Verdade (E Não Só Visualizações)?`, duration: '15:48', views: '8.120 visualizações', publishedAt: 'há 3 semanas', tag: 'VENDAS DIRETAS', thumbnailTextPt: 'CLIENTES REAIS' },
+    { title: `Como Aplicar o Método: ${knownClean.slice(0, 40)} No Seu Negócio Hoje`, duration: '16:32', views: '11.980 visualizações', publishedAt: 'há 1 mês', tag: 'AULA PRÁTICA', thumbnailTextPt: 'MÉTODO NA PRÁTICA' },
+    { title: `O Perfil de Cliente Ideal Que Compra No Primeiro Vídeo (Como Atrair?)`, duration: '20:15', views: '9.730 visualizações', publishedAt: 'há 1 mês', tag: 'CASE DE SUCESSO', thumbnailTextPt: 'CLIENTE IDEAL' },
+    { title: `Como Ter Clientes Batendo Na Sua Porta Sem Ficar Refém do Instagram`, duration: '13:50', views: '16.210 visualizações', publishedAt: 'há 2 meses', tag: 'POSICIONAMENTO', thumbnailTextPt: 'SEM INSTAGRAM' },
+    { title: `Masterclass: O Guia Definitivo do YouTube Para Atrair Vendas No Automático`, duration: '34:12', views: '28.500 visualizações', publishedAt: 'há 2 meses', tag: 'MASTERCLASS', thumbnailTextPt: 'GUIA DEFINITIVO' },
   ];
 
   const videos: VideoItem[] = titlesTemplates.map((item, idx) => ({
@@ -137,20 +171,42 @@ export function generateChannelData(data: FormData): GeneratedChannel {
     views: item.views,
     publishedAt: item.publishedAt,
     duration: item.duration,
-    thumbnailUrl: images[idx % images.length],
+    thumbnailUrl: generateThumbnailImageDataUrl({
+      title: item.title,
+      textOverlay: item.thumbnailTextPt,
+      niche: data.niche,
+      userPhoto: data.profilePhoto,
+      tag: item.tag,
+      index: idx,
+    }),
     isThumbnailRevealed: false,
     tag: item.tag,
+    thumbnailTextPt: item.thumbnailTextPt,
   }));
+
+  const bannerUrl = generateBannerImageDataUrl({
+    sloganText: bannerSubtitle,
+    subtextNote: bannerNote,
+    niche: data.niche,
+  });
 
   return {
     channelName: name,
     handle,
-    subscribers: '14,8 mil inscritos',
-    videoCount: '124 vídeos',
+    subscribers: '3,48 mil inscritos',
+    videoCount: '52 vídeos',
+    totalViews: '136.850 visualizações',
+    joinedDate: '18 de ago. de 2025',
+    country: 'Brasil',
+    email: data.email,
+    website: data.website?.trim() || undefined,
+    instagram: data.instagram?.trim() || undefined,
     descriptionShort,
     descriptionFull,
     bannerTitle,
     bannerSubtitle,
+    bannerNote,
+    bannerUrl,
     bannerGradient: getGradientByNiche(data.niche),
     videos,
   };

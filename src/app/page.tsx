@@ -23,19 +23,6 @@ const INITIAL_FORM_DATA: FormData = {
   marketMyth: '',
 };
 
-const DEMO_FORM_DATA: FormData = {
-  profilePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-  fullName: 'João Alberto',
-  email: 'joao.alberto@exemplo.com',
-  niche: 'Marketing Digital & Vendas no YouTube',
-  specialization: 'Eu ajudo profissionais e experts no seu nicho a atrair novos clientes e vendas no digital através de vídeos no youtube.',
-  mainPain: 'Falta de clientes, vendas diárias e depender de indicações ou tráfego pago sem retorno.',
-  mainDesire: 'Ter uma agenda lotada, demanda alta de clientes batendo na sua porta e ver vendas digitais acontecendo todos os dias sem gastar com tráfego pago, fazendo o mínimo de esforço (1 vídeo no youtube por semana).',
-  knownFor: 'Sou conhecido por orientar quais vídeos exatos devem ser feitos para trazer clientes/vendas de verdade ao invés de métricas de vaidade.',
-  idealClient: 'Meu cliente ideal assistiu meus vídeos no youtube, entende minha metodologia e está disposto a investir para crescer rápido.',
-  marketMyth: 'É necessário estar em todas as redes sociais e postar todo santo dia para conseguir vender.',
-};
-
 export default function Home() {
   // Use persistent LocalStorage Auto-Save Hook
   const {
@@ -46,39 +33,66 @@ export default function Home() {
     phase,
     setPhase,
     clearCache,
+    saveTestProfile,
+    loadTestProfile,
+    hasSavedProfile,
     isLoaded,
   } = useFormCache(INITIAL_FORM_DATA);
 
   const [buttonText, setButtonText] = useState('Gerar Meu Canal');
   const [isDossierOpen, setIsDossierOpen] = useState(false);
-  const [userApiKey, setUserApiKey] = useState('');
-  const [mobileTab, setMobileTab] = useState<'form' | 'preview'>('form');
+  
+  // Track visual message feedback when saving/loading test profile
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Auto fill demo values
-  const handleAutoFill = () => {
-    setFormData(DEMO_FORM_DATA);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleSaveTestProfile = () => {
+    saveTestProfile();
+    showToast('Perfil salvo como seu padrão de testes!');
+  };
+
+  const handleLoadTestProfile = () => {
+    const isCustom = loadTestProfile();
+    showToast(isCustom ? 'Perfil de teste personalizado carregado!' : 'Formulário preenchido com dados de teste padrão!');
   };
 
   // Main AI Generation Orchestration Logic
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (phase !== 'idle' && phase !== 'complete') return;
 
-    // Switch to preview tab on mobile so user sees output
-    setMobileTab('preview');
-
-    // Reset channel state
+    // Start Phase
     setPhase('saving_lead');
     setButtonText('Salvando lead...');
 
-    // Generate simulated data structure
-    const generated = generateChannelData(formData);
+    // Fetch from Gemini API or Intelligent Fallback
+    let generated: GeneratedChannel;
+    try {
+      const res = await fetch('/api/generate-channel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ formData }),
+      });
+      const data = await res.json();
+      if (data.channel) {
+        generated = data.channel;
+      } else {
+        generated = generateChannelData(formData);
+      }
+    } catch (err) {
+      generated = generateChannelData(formData);
+    }
+
     setChannelData(generated);
 
     // Timeline Step 1: Saving lead (0.7s) -> Analyzing audience
     setTimeout(() => {
       setPhase('analyzing_aud');
-      setButtonText('Analisando audiência...');
+      setButtonText('Analisando audiência com IA...');
     }, 700);
 
     // Timeline Step 2: Creating magnetic titles (1.4s) -> Rendering
@@ -104,6 +118,39 @@ export default function Home() {
       setPhase('phase3_popcorn');
       setButtonText('Revelando thumbnails por IA...');
 
+      // Fire background AI thumbnail generation requests for each video
+      if (generated && generated.videos) {
+        generated.videos.forEach(async (vid, idx) => {
+          try {
+            const res = await fetch('/api/generate-thumbnail', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                videoTitle: vid.title,
+                thumbnailTextPt: vid.thumbnailTextPt,
+                niche: formData.niche,
+                imagePromptEn: vid.imagePromptEn,
+                userPhoto: formData.profilePhoto,
+                tag: vid.tag,
+                index: idx,
+              }),
+            });
+            const data = await res.json();
+            if (data.thumbnailUrl) {
+              setChannelData((prev) => {
+                if (!prev) return null;
+                const updatedVideos = prev.videos.map((v) =>
+                  v.id === vid.id ? { ...v, thumbnailUrl: data.thumbnailUrl } : v
+                );
+                return { ...prev, videos: updatedVideos };
+              });
+            }
+          } catch (err) {
+            console.warn(`[Thumbnails] Fallback mantido para vídeo ${vid.id}:`, err);
+          }
+        });
+      }
+
       // Reveal 8 thumbnails with 650ms interval between each
       let revealedCount = 0;
       const interval = setInterval(() => {
@@ -122,7 +169,7 @@ export default function Home() {
         if (revealedCount >= 8) {
           clearInterval(interval);
           setPhase('complete');
-          setButtonText('Baixar meu Dossiê');
+          setButtonText('Regerar Canal');
 
           // Trigger Confetti!
           try {
@@ -152,69 +199,33 @@ export default function Home() {
 
   return (
     <main className="h-screen w-screen flex flex-col bg-[#0f0f0f] text-neutral-100 overflow-hidden font-sans">
-      {/* Header Bar */}
+      {/* Header Bar with ONLY PDF Download button on top right */}
       <Header
-        onAutoFill={handleAutoFill}
         isGenerating={phase !== 'idle' && phase !== 'complete'}
-        userApiKey={userApiKey}
-        setUserApiKey={setUserApiKey}
+        onDownloadDossier={() => setIsDossierOpen(true)}
+        hasGeneratedChannel={!!channelData && phase === 'complete'}
       />
 
-      {/* Mobile View Switcher (Visible only on mobile / small screens < lg) */}
-      <div className="lg:hidden flex bg-[#161616] border-b border-[#272727] p-1.5 shrink-0 select-none">
-        <button
-          type="button"
-          onClick={() => setMobileTab('form')}
-          className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg flex items-center justify-center space-x-2 transition-all ${
-            mobileTab === 'form'
-              ? 'bg-red-600 text-white shadow-md'
-              : 'text-neutral-400 hover:text-white hover:bg-[#222]'
-          }`}
-        >
-          <span>📝 Formulário Estratégico</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileTab('preview')}
-          className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg flex items-center justify-center space-x-2 transition-all relative ${
-            mobileTab === 'preview'
-              ? 'bg-red-600 text-white shadow-md'
-              : 'text-neutral-400 hover:text-white hover:bg-[#222]'
-          }`}
-        >
-          <span>📺 Visualização do Canal</span>
-          {phase !== 'idle' && phase !== 'complete' && (
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping absolute top-2.5 right-3" />
-          )}
-        </button>
-      </div>
-
-      {/* Main Container: ~30-33% Desktop Form / ~67-70% YouTube Preview & Mobile Tabbed View */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden min-h-0">
-        {/* Left Column: Strategic Form (~33% Desktop width, Mobile controlled by Tab) */}
-        <div
-          className={`h-full overflow-y-auto overflow-x-hidden border-b lg:border-b-0 lg:border-r border-[#272727] lg:col-span-4 xl:col-span-4 ${
-            mobileTab === 'form' ? 'block' : 'hidden lg:block'
-          }`}
-        >
+      {/* Optimized Layout: Form (4 cols / ~33%) vs YouTube Preview (8 cols / ~67%) */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+        {/* Left Column: Strategic Form (4/12 width Desktop) */}
+        <div className="lg:col-span-4 h-full overflow-y-auto border-b lg:border-b-0 border-[#272727]">
           <StrategicForm
             formData={formData}
             setFormData={setFormData}
             phase={phase}
             buttonText={buttonText}
             onSubmit={handleSubmit}
-            onDownloadDossier={() => setIsDossierOpen(true)}
             onClearCache={clearCache}
+            onSaveTestProfile={handleSaveTestProfile}
+            onLoadTestProfile={handleLoadTestProfile}
+            hasSavedProfile={hasSavedProfile}
+            toastMessage={toastMessage}
           />
         </div>
 
-        {/* Right Column: YouTube Replica Preview (~67% Desktop width, Mobile controlled by Tab) */}
-        <div
-          className={`h-full overflow-y-auto overflow-x-hidden bg-[#0f0f0f] lg:col-span-8 xl:col-span-8 ${
-            mobileTab === 'preview' ? 'block' : 'hidden lg:block'
-          }`}
-        >
+        {/* Right Column: YouTube Replica Preview (8/12 width Desktop - Wide & Expansive) */}
+        <div className="lg:col-span-8 h-full overflow-y-auto bg-[#0f0f0f]">
           <YouTubePreview
             channel={channelData}
             phase={phase}
