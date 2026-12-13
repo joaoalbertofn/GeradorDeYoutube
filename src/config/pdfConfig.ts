@@ -54,7 +54,7 @@ export const defaultPDFConfig: PDFExportConfig = {
       result: 'R$ 48.500 em novos contratos nos primeiros 60 dias de canal',
       testimonial:
         '"Eu não sabia o que gravar nem como me posicionar. Segui exatamente a estrutura de títulos magnéticos e o modelo de CTA na descrição. No segundo mês, 4 clientes fechados diretamente de vídeos com 300 visualizações."',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
     },
   },
   consultingCTA: {

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { FormData, GenerationPhase } from '../types';
+import { FormData, GenerationPhase, ThumbnailRenderMode } from '../types';
 import { NicheExamplesPopover } from './NicheExamplesPopover';
 import { 
   Upload, 
@@ -12,7 +12,10 @@ import {
   RotateCcw,
   RefreshCw,
   Save,
-  BookmarkCheck
+  BookmarkCheck,
+  Globe,
+  AtSign,
+  Sliders
 } from 'lucide-react';
 
 interface StrategicFormProps {
@@ -26,10 +29,12 @@ interface StrategicFormProps {
   onLoadTestProfile?: () => void;
   hasSavedProfile?: boolean;
   toastMessage?: string | null;
+  renderMode?: ThumbnailRenderMode;
+  setRenderMode?: (mode: ThumbnailRenderMode) => void;
 }
 
-// Compress uploaded profile photos to max 350x350 (JPEG 0.85) to prevent LocalStorage quota overflow
-const compressImage = (file: File, maxWidth = 350, maxHeight = 350): Promise<string> => {
+// Keep high-resolution (960x960 JPEG 0.90) portrait for accurate AI facial likeness (stored in IndexedDB)
+const compressImage = (file: File, maxWidth = 960, maxHeight = 960): Promise<string> => {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -54,7 +59,7 @@ const compressImage = (file: File, maxWidth = 350, maxHeight = 350): Promise<str
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.85));
+          resolve(canvas.toDataURL('image/jpeg', 0.9));
         } else {
           resolve(e.target?.result as string);
         }
@@ -78,6 +83,8 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
   onLoadTestProfile,
   hasSavedProfile,
   toastMessage,
+  renderMode = 'hybrid',
+  setRenderMode,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   
@@ -372,7 +379,7 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
             />
           </div>
           <textarea
-            rows={2.5}
+            rows={3}
             required
             disabled={isGenerating}
             value={formData.mainDesire}
@@ -456,6 +463,90 @@ export const StrategicForm: React.FC<StrategicFormProps> = ({
             className="w-full bg-[#181818] border border-[#3f3f3f] focus:border-red-500 focus:ring-1 focus:ring-red-500 rounded-lg px-3 py-2 text-xs text-white placeholder-neutral-500 outline-none transition-all resize-none disabled:opacity-60"
           />
         </div>
+
+        {/* 11. Instagram e Website (Opcionais — exibidos no Sobre e Descrição) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
+              <span className="w-4 h-4 rounded-full bg-neutral-700/60 text-neutral-300 flex items-center justify-center text-[10px] font-bold">11</span>
+              <span>Instagram (Opcional)</span>
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-neutral-500">
+                <AtSign className="w-3.5 h-3.5" />
+              </div>
+              <input
+                type="text"
+                disabled={isGenerating}
+                value={formData.instagram || ''}
+                onChange={(e) => handleChange('instagram', e.target.value)}
+                placeholder="@seuperfil"
+                className="w-full bg-[#181818] border border-[#3f3f3f] focus:border-red-500 focus:ring-1 focus:ring-red-500 rounded-lg pl-9 pr-3 py-2.5 text-xs text-white placeholder-neutral-500 outline-none transition-all disabled:opacity-60"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-neutral-200 flex items-center space-x-2">
+              <span className="w-4 h-4 rounded-full bg-neutral-700/60 text-neutral-300 flex items-center justify-center text-[10px] font-bold">12</span>
+              <span>Site / Link (Opcional)</span>
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-neutral-500">
+                <Globe className="w-3.5 h-3.5" />
+              </div>
+              <input
+                type="text"
+                disabled={isGenerating}
+                value={formData.website || ''}
+                onChange={(e) => handleChange('website', e.target.value)}
+                placeholder="https://seusite.com.br"
+                className="w-full bg-[#181818] border border-[#3f3f3f] focus:border-red-500 focus:ring-1 focus:ring-red-500 rounded-lg pl-9 pr-3 py-2.5 text-xs text-white placeholder-neutral-500 outline-none transition-all disabled:opacity-60"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Thumbnail Render Mode Selector */}
+        {setRenderMode && (
+          <div className="p-3 rounded-xl bg-[#181818] border border-[#2d2d2d] space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-neutral-300 flex items-center space-x-1.5">
+                <Sliders className="w-3.5 h-3.5 text-red-400" />
+                <span>Estilo das Thumbnails</span>
+              </span>
+              <span className="text-[10px] text-neutral-500">1280×720 (16:9)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => setRenderMode('hybrid')}
+                className={`px-2.5 py-2 rounded-lg text-[11px] font-semibold border transition-all text-left cursor-pointer ${
+                  renderMode === 'hybrid'
+                    ? 'bg-red-600/15 border-red-500/60 text-white'
+                    : 'bg-[#121212] border-[#2e2e2e] text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <div>Híbrido (Recomendado)</div>
+                <div className="text-[9px] text-neutral-400 font-normal mt-0.5">Cena IA + Texto PT-BR nítido</div>
+              </button>
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => setRenderMode('full_ai')}
+                className={`px-2.5 py-2 rounded-lg text-[11px] font-semibold border transition-all text-left cursor-pointer ${
+                  renderMode === 'full_ai'
+                    ? 'bg-red-600/15 border-red-500/60 text-white'
+                    : 'bg-[#121212] border-[#2e2e2e] text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <div>100% IA Generativa</div>
+                <div className="text-[9px] text-neutral-400 font-normal mt-0.5">Cena e texto gerados pela IA</div>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Big Action Button (ALWAYS ALIVE FOR GENERATING & RE-GENERATING) */}
         <div className="pt-4 pb-6">

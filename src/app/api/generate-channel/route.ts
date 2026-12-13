@@ -1,10 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { FormData, GeneratedChannel } from '@/types';
-import { generateChannelData as generateFallbackData } from '@/lib/aiSimulation';
+import { FormData, GeneratedChannel, VideoItem } from '@/types';
+import {
+  generateChannelData as generateFallbackData,
+  getGradientByNiche,
+  getVisualDirectionByNiche,
+} from '@/lib/aiSimulation';
 import { getFormattedKnowledgeBasePrompt } from '@/lib/knowledgeBase';
-import { generateBannerImageDataUrl } from '@/lib/bannerImageGenerator';
 import { saveLeadToGoogleSheets } from '@/lib/saveLead';
+import {
+  createGeminiClient,
+  diagnoseGeminiError,
+  getTextModelCandidates,
+  resolveGeminiApiKey,
+} from '@/lib/geminiClient';
+import {
+  ChannelResponseSchema,
+  extractJsonFromText,
+  GEMINI_CHANNEL_RESPONSE_SCHEMA,
+  normalizeBannerNote,
+  normalizeBannerSubtitle,
+  normalizeThumbnailText,
+} from '@/lib/channelSchema';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,37 +28,46 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const formData: FormData = body.formData;
-    const apiKey: string = body.apiKey || process.env.GEMINI_API_KEY || '';
+    const apiKey = resolveGeminiApiKey(body.apiKey);
 
-    if (!formData) {
-      return NextResponse.json({ error: 'Dados do formulário inválidos' }, { status: 400 });
+    if (!formData || !formData.fullName || !formData.niche) {
+      return NextResponse.json(
+        { error: 'Preencha pelo menos Nome Completo e Nicho de Atuação.' },
+        { status: 400 }
+      );
     }
 
-    // Save lead to Google Sheets asynchronously (non-blocking for resilient UX)
+    // Save lead asynchronously (non-blocking)
     saveLeadToGoogleSheets(formData).catch((err) => {
       console.error('⚠️ [API] Erro em background ao salvar lead:', err);
     });
 
-    // Load Few-Shot examples dynamically from /knowledge-base/*.md files
-    const kbPrompt = getFormattedKnowledgeBasePrompt();
+    const fallback = generateFallbackData(formData);
 
+    if (!apiKey || apiKey.length < 15) {
+      return NextResponse.json({
+        channel: {
+          ...fallback,
+          isRealAI: false,
+          aiErrorCode: 'MISSING_KEY',
+          aiWarning:
+            'Nenhuma chave Gemini configurada. Exibindo geração local. Clique em "API Key" no topo para ativar a IA real.',
+        },
+        isRealAI: false,
+        aiErrorCode: 'MISSING_KEY',
+        aiWarning:
+          'Nenhuma chave Gemini configurada. Exibindo geração local. Clique em "API Key" no topo para ativar a IA real.',
+      });
+    }
 
-    // If Gemini API Key is provided, use Google Generative AI
-    if (apiKey && apiKey.trim().length > 10) {
-      try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({
-          model: 'gemini-1.5-flash',
-          generationConfig: { responseMimeType: 'application/json' },
-        });
-
-        const prompt = `
-Você é um estrategista mundial de crescimento no YouTube e especialista em Posicionamento de Autoridade de Altíssima Conversão.
-Com base nos dados estratégicos fornecidos pelo especialista e nas DIRETRIZES DE OURO contidas nos exemplos da nossa base de conhecimento, gere os dados JSON de um canal irresistível.
+    const kbPrompt = getFormattedKnowledgeBasePrompt(formData.niche, formData.specialization);
+    const prompt = `
+Você é um estrategista mundial de crescimento no YouTube e diretor criativo especialista em Posicionamento de Autoridade de Altíssima Conversão.
+Com base nos dados estratégicos fornecidos pelo especialista abaixo, crie a estratégia completa, identidade visual coesa e os 8 vídeos iniciais do canal.
 
 ${kbPrompt}
 
-DADOS DO CLIENTE ATUAL:
+DADOS REAIS DO ESPECIALISTA ATUAL (RESPEITE 100% O NICHO E AS PALAVRAS DESTE CLIENTE — NUNCA MISTURE COM OUTROS NICHOS):
 - Nome Completo: ${formData.fullName}
 - Nicho de Atuação: ${formData.niche}
 - Especialização / O que faz: ${formData.specialization}
@@ -51,102 +76,147 @@ DADOS DO CLIENTE ATUAL:
 - Diferencial / Pelo que é conhecido(a): ${formData.knownFor}
 - Perfil do Cliente Ideal: ${formData.idealClient}
 - Maior Mito do Mercado: ${formData.marketMyth}
+- Website: ${formData.website || 'Não informado'}
+- Instagram: ${formData.instagram || 'Não informado'}
 
-REGRAS DE NEGÓCIO DA METODOLOGIA (OBRIGATÓRIAS):
-1. REGRA DO SLOGAN DO BANNER (bannerSubtitle): DEVE iniciar OBRIGATORIAMENTE com a estrutura "Se inscreva para [desejo principal da audiência]".
-   Exemplos de Ouro de Slogan:
-   - "Se inscreva para perder 10kg em 90 dias"
-   - "Se inscreva para conquistar seus próximos 100 clientes"
-   - "Se inscreva para conquistar uma vaga remota"
-   - "Se inscreva para se aposentar em 12 meses"
+REGRAS OBRIGATÓRIAS DA METODOLOGIA:
+1. SLOGAN DO BANNER (bannerSubtitle): DEVE começar obrigatoriamente com "Se inscreva para [desejo principal concreto da audiência]", curto e direto (máx. 62 caracteres).
+2. SUBNOTA DO BANNER (bannerNote): Uma frase curta entre parênteses em 1ª pessoa do singular reforçando o método (ex: "(Te mostro o passo a passo exato sem dietas malucas)").
+3. ÍCONE DO BANNER (bannerIconConcept + bannerImagePromptEn): Defina UM ÚNICO ícone/símbolo minimalista que represente o nicho/método do especialista (NÃO use ícone do YouTube se o nicho for Nutrição, Finanças, Advocacia, Odontologia, Tecnologia ou Produtividade!). No bannerImagePromptEn, descreva esse ícone minimalista iluminado isolado sobre fundo escuro fosco #08080A, SEM TEXTO.
+4. EXATAMENTE 8 VÍDEOS ESTRATÉGICOS (videos):
+   - Cada título (title) deve ter ESTRITAMENTE entre 45 e 60 caracteres para caber em 2 linhas no YouTube sem cortes.
+   - Cubra 8 pilares distintos: QUEBRA DE MITO, DOR URGENTE, MÉTODO REVELADO, FAQ DO NICHO, CASE REAL, AULA PRÁTICA, ERRO FATAL e MASTERCLASS.
+   - 100% focado no nicho "${formData.niche}" — NUNCA fale de "Instagram", "tráfego pago" ou "vender no YouTube" a menos que o nicho do especialista seja Marketing Digital!
+5. THUMBNAILS CINEMATOGRÁFICAS (thumbnailTextPt e imagePromptEn):
+   - thumbnailTextPt: 2 a 3 PALAVRAS EM PORTUGUÊS EM CAIXA ALTA de altíssimo impacto que complementam (sem repetir literalmente) o título.
+   - imagePromptEn: Prompt visual extremamente detalhado em INGLÊS para geração de imagem 16:9 fotorrealista:
+     * Especialista posicionado no TERÇO DIREITO com expressão facial marcante coerente com o tema do vídeo.
+     * Cenário de estúdio escuro sofisticado e 1–2 elementos visuais concretos do nicho "${formData.niche}".
+     * Terço ESQUERDO com fundo escuro limpo (negative space) para receber tipografia depois.
+     * Termine explicitamente com "strictly NO text, NO words, NO letters, NO logos".
+6. DIREÇÃO VISUAL COESA (visualDirection): Defina uma paleta hexadecimal (paletteHex e secondaryHex), iluminação e estética de estúdio que unifiquem visualmente as 8 thumbnails do canal.
+7. TOM DE VOZ (1ª PESSOA DO SINGULAR):
+   - NUNCA use "Nós", "Ajudamos", "Entregamos", "Nossa equipe".
+   - Use ESTRITAMENTE "Eu", "Te ajudo a", "Eu te entrego", "Meu método", "Te mostro como".
+8. DESCRIÇÃO COMPLETA (descriptionFull): Estruture com boas-vindas em 1ª pessoa, 🚀 MEU POSICIONAMENTO ESTRATÉGICO, 📌 A GRANDE TRANSFORMAÇÃO QUE EU TE ENTREGO, 🎯 PARA QUEM É ESTE CANAL, 💡 MEU DIFERENCIAL & METODOLOGIA, 🔔 CTA para inscrição e 📱 REDES SOCIAIS E CONTATO (usando os dados reais de e-mail, Instagram e website informados).
+`.trim();
 
-2. REGRA DO PROMPT DE IMAGEM DO BANNER (bannerImagePromptEn): No prompt em inglês para a IA de imagem do banner, inclua a frase do banner e especifique UM ÚNICO elemento simples de ilustração visual relacionado ao método usado para alcançar o desejo ou ao próprio desejo (ex: ícone do YouTube brilhando, ilustração minimalista de fita métrica/balança, ícone minimalista de gráfico subindo ou ícone de código).
+    const ai = createGeminiClient(apiKey);
+    const modelCandidates = getTextModelCandidates();
+    let lastDiagnosis = null;
 
-3. REGRA DOS TÍTULOS DOS VÍDEOS (title): 
-   - Devem ter ESTRITAMENTE ENTRE 45 E 60 CARACTERES para encaixarem perfeitamente em 2 linhas no layout do YouTube sem cortes.
-   - Devem ser distribuídos entre os pilares: FAQs do Nicho, Case Real de Sucesso, Quebra de Mitos do Mercado, Método Prático, Aula Prática e Masterclass.
-
-4. REGRA DAS THUMBNAILS (imagePromptEn e thumbnailTextPt): Para cada um dos 8 vídeos:
-   - imagePromptEn: crie uma descrição visual detalhada em inglês (prompt para IA de imagem), descrevendo a expressão facial marcante do especialista, elementos visuais do nicho e iluminação profissional de estúdio.
-   - thumbnailTextPt: crie uma expressão impactante de 2 a 3 PALAVRAS EM PORTUGUÊS (em caixa alta) para ser renderizada na thumbnail como texto principal em destaque (ex: "O GRANDE ERRO", "VENDAS 10X", "NÃO FAÇA ISSO", "SECRETO!").
-
-5. REGRA DE OURO DE TOM DE VOZ (1ª PESSOA DO SINGULAR - ESPECIALISTA / PROFISSIONAL LIBERAL):
-   - O proprietário do canal é um profissional liberal/expert individual (consultor, médico, advogado, nutricionista, dev, mentor).
-   - NUNCA use linguagem corporativa ou no plural como "Nós", "Ajudamos", "Entregamos", "Estamos prontos", "Nossa equipe", "O que entregamos".
-   - Use ESTRITAMENTE a 1ª pessoa do singular ("Eu", "Te ajudo a", "Eu te entrego", "Meu método", "Possuo a solução para", "Te mostro como").
-   - A fala na descrição DEVE transmitir autoridade individual: "Eu sou a solução para o seu problema", "Possuo o método definitivo", "Te entrego o caminho prático".
-
-6. ESTRUTURA OBRIGATÓRIA DA DESCRIÇÃO DO CANAL (descriptionFull):
-   - Boas-vindas em 1ª pessoa: "Bem-vindo(a) ao meu canal oficial! Eu sou [Nome]..."
-   - 🚀 MEU POSICIONAMENTO ESTRATÉGICO: "Te ajudo a [desejo/superar dor]..."
-   - 📌 A GRANDE TRANSFORMAÇÃO QUE TE ENTREGO: Tópicos usando "Como eu te ajudo a..." / "Como você alcança..."
-   - 🎯 PARA QUEM É ESTE CANAL: "Para você que é [perfil do cliente ideal]..."
-   - 💡 MEU DIFERENCIAL & METODOLOGIA: "Possuo o método [diferencial/método]..." ou "Meu foco é..."
-   - 🔔 Chamada em 1ª pessoa para se inscrever.
-   - 📱 REDES SOCIAIS E CONTATO (Instagram, E-mail, Mentoria/Link).
-
-Retorne ESTRITAMENTE um JSON com o formato exato abaixo:
-{
-  "channelName": "NOME COMPLETO | NICHO EM CAIXA ALTA",
-  "handle": "@nomedocanal",
-  "subscribers": "14,8 mil inscritos",
-  "videoCount": "124 vídeos",
-  "descriptionShort": "Frase curta persuasiva de boas-vindas ao meu canal com autoridade em 1ª pessoa (ex: Eu sou [Nome] e te ajudo a...).",
-  "descriptionFull": "Descrição completa em 1ª pessoa do singular (Eu, Te ajudo a, Eu te entrego, Meu método), estruturada com emojis, tópicos de autoridade, para quem é o canal, diferenciais e chamada para redes sociais.",
-  "bannerTitle": "NOME | ESPECIALIZAÇÃO PRINCIPAL EM CAIXA ALTA",
-  "bannerSubtitle": "Se inscreva para [Desejo Principal da Audiência]",
-  "bannerImagePromptEn": "Minimalist dark YouTube channel banner header, text reading 'Se inscreva para [desejo]', single simple glowing icon illustration related to method on the right side...",
-  "videos": [
-    {
-      "id": 1,
-      "title": "Título magnético irresistível de 45 a 60 caracteres exatos",
-      "views": "4.892 visualizações",
-      "publishedAt": "há 3 dias",
-      "duration": "14:25",
-      "tag": "ALERTA DE MERCADO",
-      "thumbnailTextPt": "TEXTO EM CAIXA ALTA",
-      "imagePromptEn": "YouTube thumbnail scene of a person with expressive face pointing at floating visual element..."
-    }
-  ]
-}
-`;
-
-        const result = await model.generateContent(prompt);
-        const text = result.response.text();
-        const parsed = JSON.parse(text);
-
-        // Fallback images & gradient & banner URL
-        const fallback = generateFallbackData(formData);
-        const generatedBannerUrl = generateBannerImageDataUrl({
-          sloganText: parsed.bannerSubtitle || 'Se inscreva para conquistar seus próximos 100 clientes',
-          subtextNote: parsed.bannerNote || '(Te mostro a estratégia exata passo a passo)',
-          niche: formData.niche,
+    for (const modelName of modelCandidates) {
+      try {
+        const result = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: GEMINI_CHANNEL_RESPONSE_SCHEMA,
+            temperature: 0.75,
+          },
         });
 
-        const mergedChannel: GeneratedChannel = {
-          ...parsed,
-          bannerUrl: parsed.bannerUrl || generatedBannerUrl,
-          bannerGradient: fallback.bannerGradient,
-          bannerImagePromptEn: parsed.bannerImagePromptEn || 'Professional YouTube banner background with studio lighting',
-          videos: parsed.videos.map((vid: any, idx: number) => ({
-            ...vid,
-            thumbnailTextPt: vid.thumbnailTextPt || fallback.videos[idx % fallback.videos.length]?.thumbnailTextPt || 'MÉTODO REVELADO',
-            thumbnailUrl: fallback.videos[idx % fallback.videos.length]?.thumbnailUrl,
+        const rawText = result.text || '';
+        if (!rawText.trim()) {
+          throw new Error('Resposta vazia retornada pelo modelo Gemini.');
+        }
+
+        const jsonStr = extractJsonFromText(rawText);
+        const parsedJson = JSON.parse(jsonStr);
+        const validated = ChannelResponseSchema.parse(parsedJson);
+
+        const visualDirection = validated.visualDirection || getVisualDirectionByNiche(formData.niche);
+        const normalizedVideos: VideoItem[] = validated.videos.slice(0, 8).map((vid, idx) => ({
+          id: idx + 1,
+          title: vid.title.trim(),
+          views: vid.views || fallback.videos[idx]?.views || '5.420 visualizações',
+          publishedAt: vid.publishedAt || fallback.videos[idx]?.publishedAt || 'há 1 semana',
+          duration: vid.duration || fallback.videos[idx]?.duration || '15:20',
+          tag: (vid.tag || 'ESTRATÉGIA').toUpperCase().trim(),
+          thumbnailTextPt: normalizeThumbnailText(vid.thumbnailTextPt),
+          imagePromptEn: vid.imagePromptEn.trim(),
+          thumbnailUrl: undefined,
+          isThumbnailRevealed: false,
+          thumbnailStatus: 'idle' as const,
+          thumbnailIsRealAI: false,
+        }));
+
+        // Pad to 8 videos if model returned fewer
+        while (normalizedVideos.length < 8) {
+          const idx = normalizedVideos.length;
+          normalizedVideos.push({
+            ...fallback.videos[idx],
+            id: idx + 1,
+            thumbnailStatus: 'idle' as const,
+            thumbnailIsRealAI: false,
+            thumbnailUrl: undefined,
             isThumbnailRevealed: false,
-          })),
+          });
+        }
+
+        const mergedChannel: GeneratedChannel = {
+          channelName: validated.channelName.trim(),
+          handle: validated.handle.startsWith('@') ? validated.handle.trim() : `@${validated.handle.trim()}`,
+          subscribers: validated.subscribers,
+          videoCount: validated.videoCount,
+          totalViews: validated.totalViews,
+          joinedDate: validated.joinedDate,
+          country: validated.country || 'Brasil',
+          email: formData.email?.trim() || undefined,
+          website: formData.website?.trim() || undefined,
+          instagram: formData.instagram?.trim() || undefined,
+          descriptionShort: validated.descriptionShort.trim(),
+          descriptionFull: validated.descriptionFull.trim(),
+          bannerTitle: validated.bannerTitle.trim(),
+          bannerSubtitle: normalizeBannerSubtitle(validated.bannerSubtitle),
+          bannerNote: normalizeBannerNote(validated.bannerNote),
+          bannerAccentColor: validated.bannerAccentColor || visualDirection.paletteHex,
+          bannerIconConcept: validated.bannerIconConcept,
+          bannerImagePromptEn: validated.bannerImagePromptEn,
+          bannerGradient: getGradientByNiche(formData.niche),
+          bannerUrl: undefined,
+          bannerStatus: 'idle',
+          bannerIsRealAI: false,
+          visualDirection,
+          isRealAI: true,
+          textModelUsed: modelName,
+          videos: normalizedVideos,
         };
 
-        return NextResponse.json({ channel: mergedChannel, isRealAI: true });
-      } catch (geminiError: any) {
-        console.warn('Gemini API call warning, fallback to intelligent simulation:', geminiError?.message);
+        return NextResponse.json({
+          channel: mergedChannel,
+          isRealAI: true,
+          modelUsed: modelName,
+        });
+      } catch (err) {
+        const diag = diagnoseGeminiError(err);
+        lastDiagnosis = diag;
+        console.warn(`[API /generate-channel] Modelo ${modelName} falhou (${diag.code}):`, diag.rawMessage.slice(0, 220));
+        if (diag.isFatalKeyError) break;
       }
     }
 
-    // Fallback to intelligent local generator
-    const channel = generateFallbackData(formData);
-    return NextResponse.json({ channel, isRealAI: false });
+    const warningMessage =
+      lastDiagnosis?.messagePt || 'Falha ao conectar à IA Gemini. Exibindo geração local de contingência.';
 
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Erro interno ao gerar canal' }, { status: 500 });
+    return NextResponse.json({
+      channel: {
+        ...fallback,
+        isRealAI: false,
+        aiWarning: warningMessage,
+        aiErrorCode: lastDiagnosis?.code || 'UNKNOWN_ERROR',
+      },
+      isRealAI: false,
+      aiWarning: warningMessage,
+      aiErrorCode: lastDiagnosis?.code || 'UNKNOWN_ERROR',
+    });
+  } catch (error: unknown) {
+    const diag = diagnoseGeminiError(error);
+    console.error('[API /generate-channel] Erro interno:', diag.rawMessage);
+    return NextResponse.json(
+      { error: diag.messagePt || 'Erro interno ao gerar canal' },
+      { status: 500 }
+    );
   }
 }

@@ -14,7 +14,7 @@ import {
   Award
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { generateBannerImageDataUrl, downloadBannerAsPng } from '@/lib/bannerImageGenerator';
+import { downloadBannerPng } from '@/lib/bannerCompositor';
 
 interface DossierModalProps {
   isOpen: boolean;
@@ -268,16 +268,14 @@ ${channel.videos.map((v, i) => `${i + 1}. [${v.tag}] ${v.title} (${v.duration})`
 
             <button
               type="button"
+              disabled={!channel.bannerUrl}
               onClick={() => {
-                const bannerUrl = channel.bannerUrl || generateBannerImageDataUrl({
-                  sloganText: channel.bannerSubtitle || 'Se inscreva para conquistar seus próximos 100 clientes',
-                  subtextNote: channel.bannerNote || '(Te mostro o método exato passo a passo)',
-                  niche: channel.bannerTitle || '',
-                });
-                downloadBannerAsPng(bannerUrl, channel.channelName || 'YouTube');
+                if (channel.bannerUrl) {
+                  downloadBannerPng(channel.bannerUrl, channel.channelName || 'YouTube');
+                }
               }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-lg border border-red-900/50 bg-red-950/30 text-xs font-semibold text-red-300 hover:bg-red-900/50 transition-colors flex items-center justify-center space-x-1.5"
-              title="Baixar imagem da capa do banner em alta resolução (PNG 2560x700)"
+              className="flex-1 sm:flex-initial px-3 py-2 rounded-lg border border-red-900/50 bg-red-950/30 text-xs font-semibold text-red-300 hover:bg-red-900/50 disabled:opacity-40 transition-colors flex items-center justify-center space-x-1.5"
+              title="Baixar imagem da capa do banner oficial (PNG 2560×1440)"
             >
               <Download className="w-3.5 h-3.5 text-red-400" />
               <span>Baixar Capa (PNG)</span>

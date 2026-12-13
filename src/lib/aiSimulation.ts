@@ -1,88 +1,127 @@
-import { FormData, GeneratedChannel, VideoItem } from '../types';
-import { generateBannerImageDataUrl } from './bannerImageGenerator';
+import { FormData, GeneratedChannel, VideoItem, VisualDirection } from '../types';
 
-import { generateThumbnailImageDataUrl } from './thumbnailImageGenerator';
-
-// Unsplash high quality curated photos per niche (kept as fallback reference)
-const NICHE_IMAGES: Record<string, string[]> = {
-  saude: [
-    'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80',
-  ],
-  financas: [
-    'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1579532537598-459ecdaf39cc?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1553729459-efe14ef6055d?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1565514020179-026b92b84bb6?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1607863680198-23d4b2565df0?auto=format&fit=crop&w=800&q=80',
-  ],
-  marketing: [
-    'https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1533750349088-cd871a92f312?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1432888498266-38ffec3eaf0a?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=800&q=80',
-  ],
-  default: [
-    'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1531403009284-440f080d1e12?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1486312338219-ce68d2c6f44d?auto=format&fit=crop&w=800&q=80',
-  ]
-};
-
-/**
- * Intelligent Helper to clean and sanitize user responses.
- * When users type full sentences like "Eu ajudo profissionais a atrair novos clientes...",
- * this extracts core phrases for headlines and titles without grammar issues.
- */
 function cleanText(text: string): string {
   if (!text) return '';
   let cleaned = text.trim();
-  // Remove common starting phrases
-  cleaned = cleaned.replace(/^eu ajudo (a )?/i, '');
+  cleaned = cleaned.replace(/^(eu )?ajudo (a )?/i, '');
   cleaned = cleaned.replace(/^sou conhecido(a)? por (ajudar com )?/i, '');
-  cleaned = cleaned.replace(/^meu cliente ideal (é|assistiu|tem|está)?/i, '');
-  cleaned = cleaned.replace(/^é necessário /i, '');
-  cleaned = cleaned.replace(/^é preciso /i, '');
-  cleaned = cleaned.replace(/\.$/, ''); // remove trailing dot
-  return cleaned;
+  cleaned = cleaned.replace(/^meu cliente ideal (é|assistiu|tem|está)?\s*/i, '');
+  cleaned = cleaned.replace(/^que\s+/i, '');
+  cleaned = cleaned.replace(/^dizem que\s+/i, '');
+  cleaned = cleaned.replace(/\.$/, '');
+  return cleaned.trim();
+}
+
+function truncateClean(text: string, maxLen: number): string {
+  const t = text.trim();
+  if (t.length <= maxLen) return t;
+  const slice = t.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(' ');
+  return (lastSpace > maxLen * 0.55 ? slice.slice(0, lastSpace) : slice).replace(/[,:;.\-]+$/, '').trim();
+}
+
+function clampTitle(title: string): string {
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (clean.length <= 60) return clean;
+  return truncateClean(clean, 59);
+}
+
+export function getVisualDirectionByNiche(niche: string): VisualDirection {
+  const n = (niche || '').toLowerCase();
+  if (n.includes('saúde') || n.includes('saude') || n.includes('nutri') || n.includes('fit') || n.includes('emagre') || n.includes('médic') || n.includes('medic')) {
+    return {
+      paletteHex: '#10B981',
+      secondaryHex: '#FACC15',
+      lightingMood: 'Clean modern emerald and warm white studio rim light',
+      studioStyle: 'Modern health specialist studio with dark matte backdrop and fresh emerald glow',
+      nicheVisualMotifs: 'Minimalist nutrition/health icons, clean energy visuals, subtle glowing vitality accents',
+    };
+  }
+  if (n.includes('finan') || n.includes('invest') || n.includes('dinheiro') || n.includes('bolsa') || n.includes('patrim')) {
+    return {
+      paletteHex: '#10B981',
+      secondaryHex: '#F59E0B',
+      lightingMood: 'Luxury dark obsidian studio with golden-amber and emerald rim lighting',
+      studioStyle: 'Executive financial studio with sleek glass depth and high-contrast key light',
+      nicheVisualMotifs: 'Rising minimalist financial chart line, crisp gold/emerald glowing accents',
+    };
+  }
+  if (n.includes('advoc') || n.includes('direito') || n.includes('juríd') || n.includes('jurid') || n.includes('trabalh')) {
+    return {
+      paletteHex: '#F59E0B',
+      secondaryHex: '#FEF08A',
+      lightingMood: 'Authoritative warm amber and deep charcoal library studio lighting',
+      studioStyle: 'Prestige law office studio background with soft bokeh and dramatic key light',
+      nicheVisualMotifs: 'Subtle scales of justice silhouette, legal documents in soft focus, gold accents',
+    };
+  }
+  if (n.includes('odonto') || n.includes('dent') || n.includes('estét') || n.includes('estet')) {
+    return {
+      paletteHex: '#06B6D4',
+      secondaryHex: '#FFFFFF',
+      lightingMood: 'Crisp luminous cyan-white luxury clinical studio lighting',
+      studioStyle: 'High-end dark slate aesthetic clinic backdrop with refined rim glow',
+      nicheVisualMotifs: 'Clean diamond sparkle accents, sleek aesthetic reflection',
+    };
+  }
+  if (n.includes('market') || n.includes('venda') || n.includes('negóci') || n.includes('negoci') || n.includes('youtube')) {
+    return {
+      paletteHex: '#EF4444',
+      secondaryHex: '#FACC15',
+      lightingMood: 'High-contrast crimson red and warm white YouTube studio rim lighting',
+      studioStyle: 'Modern creator dark studio with depth bokeh and crisp key light',
+      nicheVisualMotifs: 'Subtle glowing YouTube play accents, growth graph and directional visual cue',
+    };
+  }
+  if (n.includes('tecnol') || n.includes('program') || n.includes('dev') || n.includes('soft') || /\b(ia|ti)\b/.test(n)) {
+    return {
+      paletteHex: '#3B82F6',
+      secondaryHex: '#38BDF8',
+      lightingMood: 'Cyber-clean cobalt blue and subtle cyan edge lighting on dark studio',
+      studioStyle: 'Modern software engineer dark desk studio with soft monitor bokeh',
+      nicheVisualMotifs: 'Subtle glowing code brackets, sleek dark tech UI elements in background',
+    };
+  }
+  if (n.includes('produtiv') || n.includes('desenvolv') || n.includes('foco') || n.includes('rotina') || n.includes('gest')) {
+    return {
+      paletteHex: '#F97316',
+      secondaryHex: '#FACC15',
+      lightingMood: 'Warm amber-orange directional studio lighting on matte dark slate',
+      studioStyle: 'Minimalist executive workspace with clean depth of field and high-contrast key light',
+      nicheVisualMotifs: 'Minimalist focus timeline, clean calendar blocks, subtle amber glow',
+    };
+  }
+  return {
+    paletteHex: '#EF4444',
+    secondaryHex: '#FACC15',
+    lightingMood: 'High-contrast crimson red and warm white YouTube studio rim lighting',
+    studioStyle: 'Modern creator dark studio with depth bokeh and crisp key light',
+    nicheVisualMotifs: 'Subtle glowing authority emblem and directional visual cue',
+  };
+}
+
+function getBannerIconConceptByNiche(niche: string): string {
+  const n = (niche || '').toLowerCase();
+  if (n.includes('finan') || n.includes('invest') || n.includes('dinheiro')) return 'glowing upward financial chart arrow';
+  if (n.includes('saúde') || n.includes('saude') || n.includes('nutri') || n.includes('emagre')) return 'minimalist glowing emerald leaf and heartbeat pulse';
+  if (n.includes('advoc') || n.includes('direito') || n.includes('juríd')) return 'minimalist glowing golden scales of justice';
+  if (n.includes('odonto') || n.includes('dent')) return 'minimalist glowing cyan sparkle diamond tooth emblem';
+  if (n.includes('tecnol') || n.includes('program') || n.includes('dev')) return 'minimalist glowing electric blue code brackets';
+  if (n.includes('produtiv') || n.includes('foco') || n.includes('rotina')) return 'minimalist glowing target compass icon';
+  return 'glowing red YouTube play button icon';
 }
 
 export function generateChannelData(data: FormData): GeneratedChannel {
   const name = data.fullName.trim() || 'Especialista';
-  const cleanHandle = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cleanHandle = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
   const handle = `@${cleanHandle || 'oficial'}`;
+  const nicheLabel = (data.niche || 'Especialidade').trim();
+  const nicheUpper = nicheLabel.toUpperCase();
 
-  const nicheLower = data.niche.toLowerCase();
-  let imageCategory = 'default';
-  if (nicheLower.includes('saúde') || nicheLower.includes('nutri') || nicheLower.includes('fit') || nicheLower.includes('emagre')) {
-    imageCategory = 'saude';
-  } else if (nicheLower.includes('finan') || nicheLower.includes('invest') || nicheLower.includes('dinheiro')) {
-    imageCategory = 'financas';
-  } else if (nicheLower.includes('market') || nicheLower.includes('vendas') || nicheLower.includes('negóci') || nicheLower.includes('youtube')) {
-    imageCategory = 'marketing';
-  }
-
-  const images = NICHE_IMAGES[imageCategory] || NICHE_IMAGES.default;
-
-  // Clean and extract short core concepts from full detailed user answers
   const rawSpec = data.specialization.trim();
   const rawPain = data.mainPain.trim();
   const rawDesire = data.mainDesire.trim();
@@ -90,141 +129,204 @@ export function generateChannelData(data: FormData): GeneratedChannel {
   const rawMyth = data.marketMyth.trim();
   const rawIdeal = data.idealClient.trim();
 
-  const specClean = cleanText(rawSpec) || 'Vendas e Clientes no Digital';
-  const painClean = cleanText(rawPain) || 'falta de clientes e vendas';
-  const desireClean = cleanText(rawDesire) || 'agenda lotada e vendas diárias no automático';
-  const knownClean = cleanText(rawKnown) || 'estratégias práticas voltadas para conversão real';
-  const mythClean = cleanText(rawMyth) || 'estar em todas as redes sociais ao mesmo tempo';
-  const idealClean = cleanText(rawIdeal) || 'profissionais e experts com método validado';
+  const specClean = cleanText(rawSpec) || `resultados reais em ${nicheLabel}`;
+  const painClean = cleanText(rawPain) || `os maiores bloqueios em ${nicheLabel}`;
+  const desireClean = cleanText(rawDesire) || `transformar seus resultados em ${nicheLabel}`;
+  const knownClean = cleanText(rawKnown) || `método prático em ${nicheLabel}`;
+  const mythClean = cleanText(rawMyth) || `atalhos que não funcionam em ${nicheLabel}`;
+  const idealClean = cleanText(rawIdeal) || `quem busca evoluir com método em ${nicheLabel}`;
 
-  // Intelligent Banner Slogan distillation following strict formula: "Se inscreva para [desejo]"
-  let shortDesirePhrase = cleanText(rawDesire);
-  if (shortDesirePhrase.length > 45) {
-    const firstClause = shortDesirePhrase.split(/[,.;\n]|\be\b/i)[0].trim();
-    if (firstClause.length >= 8 && firstClause.length <= 45) {
-      shortDesirePhrase = firstClause;
-    } else {
-      shortDesirePhrase = shortDesirePhrase.slice(0, 40).trim() + '...';
-    }
+  // Distill user's ACTUAL mainDesire into a crisp banner slogan (never overriding with unrelated marketing copy)
+  let shortDesire = desireClean
+    .replace(/^(se inscreva para|inscreva-se para)\s+/i, '')
+    .replace(/^(ter|alcançar|conseguir|conquistar)\s+/i, (m) => m.toLowerCase());
+  const firstClause = shortDesire.split(/[,.;\n]/)[0].trim();
+  if (firstClause.length >= 10 && firstClause.length <= 48) {
+    shortDesire = firstClause;
+  } else {
+    shortDesire = truncateClean(shortDesire, 46);
   }
 
-  // Clean starting prefixes
-  shortDesirePhrase = shortDesirePhrase.replace(/^se inscreva para /i, '');
-  shortDesirePhrase = shortDesirePhrase.replace(/^inscreva-se para /i, '');
-  shortDesirePhrase = shortDesirePhrase.replace(/^ter /i, '');
-  shortDesirePhrase = shortDesirePhrase.replace(/^alcançar /i, '');
-  shortDesirePhrase = shortDesirePhrase.replace(/^conseguir /i, '');
+  const startsWithVerb = /^(ter|alcançar|conseguir|conquistar|dominar|viver|eliminar|crescer|aumentar|reduzir|emagrecer|ganhar|construir|organizar|blindar|faturar|vender|reverter|transformar)/i.test(shortDesire);
+  const bannerSubtitle = startsWithVerb
+    ? `Se inscreva para ${shortDesire.charAt(0).toLowerCase()}${shortDesire.slice(1)}`
+    : `Se inscreva para alcançar ${shortDesire.charAt(0).toLowerCase()}${shortDesire.slice(1)}`;
 
-  let bannerSubtitle = `Se inscreva para ${shortDesirePhrase.toLowerCase()}`;
-  let bannerNote = '(Te mostro a estratégia exata para alcançar esse objetivo)';
+  const methodShort = truncateClean(knownClean, 48);
+  const bannerNote = `(Te mostro na prática: ${methodShort.charAt(0).toLowerCase()}${methodShort.slice(1)})`;
 
-  if (nicheLower.includes('market') || nicheLower.includes('venda') || nicheLower.includes('negóci') || nicheLower.includes('youtube')) {
-    bannerSubtitle = `Se inscreva para conquistar seus próximos 100 clientes`;
-    bannerNote = '(Te mostro a estratégia exata para atrair vendas no automático)';
-  } else if (nicheLower.includes('saúde') || nicheLower.includes('nutri') || nicheLower.includes('fit') || nicheLower.includes('emagre')) {
-    bannerSubtitle = `Se inscreva para perder 10kg em 90 dias`;
-    bannerNote = '(Sem passar fome e sem dietas malucas)';
-  } else if (nicheLower.includes('finan') || nicheLower.includes('invest') || nicheLower.includes('dinheiro')) {
-    bannerSubtitle = `Se inscreva para se aposentar em 12 meses`;
-    bannerNote = '(Construindo sua renda passiva com dividendos mensais)';
-  } else if (nicheLower.includes('tecnologia') || nicheLower.includes('program') || nicheLower.includes('dev')) {
-    bannerSubtitle = `Se inscreva para conquistar uma vaga remota`;
-    bannerNote = '(Te ensino os projetos exatos cobrados no mercado)';
-  }
+  const visualDirection = getVisualDirectionByNiche(nicheLabel);
+  const bannerIconConcept = getBannerIconConceptByNiche(nicheLabel);
 
-  const bannerTitle = bannerSubtitle;
+  const descriptionShort = `Bem-vindo(a)! Eu sou ${name} e te ajudo a superar ${truncateClean(painClean, 60)} para alcançar ${truncateClean(desireClean, 60)}.`;
 
-  const descriptionShort = `Bem-vindo(a)! Eu sou ${name}, especialista em te ajudar a superar ${painClean} e alcançar ${desireClean} através do YouTube.`;
-  
-  const descriptionFull = `Bem-vindo(a) ao meu canal oficial! Eu sou ${name}.\n\n` +
+  const instaLine = data.instagram?.trim()
+    ? `🌐 Instagram: ${data.instagram.trim()}`
+    : `🌐 Instagram: @${cleanHandle}.oficial`;
+  const siteLine = data.website?.trim()
+    ? `🔗 Site oficial: ${data.website.trim()}`
+    : `💼 Atendimento / Mentoria: linktr.ee/${cleanHandle}`;
+
+  const descriptionFull =
+    `Bem-vindo(a) ao meu canal oficial! Eu sou ${name}.\n\n` +
     `🚀 MEU POSICIONAMENTO ESTRATÉGICO:\n` +
-    `"${rawSpec.startsWith('Eu') || rawSpec.startsWith('Te') ? rawSpec : 'Te ajudo a ' + specClean.toLowerCase() + ' através de vídeos estratégicos no YouTube.'}"\n\n` +
-    `📌 A GRANDE TRANSFORMAÇÃO QUE TE ENTREGO:\n` +
-    `• Como eu te ajudo a sair da ${painClean} e construir uma esteira de vendas diárias.\n` +
-    `• O caminho prático para você alcançar ${desireClean}.\n` +
-    `• A verdade nua e crua desmistificando o mito: "${rawMyth || mythClean}".\n\n` +
+    `${rawSpec ? (rawSpec.match(/^(eu|te|ajudo)/i) ? rawSpec : `Eu te ajudo a ${specClean}.`) : `Eu te ajudo a alcançar resultados consistentes em ${nicheLabel}.`}\n\n` +
+    `📌 A GRANDE TRANSFORMAÇÃO QUE EU TE ENTREGO:\n` +
+    `• Como eu te ajudo a resolver ${truncateClean(painClean, 90)}.\n` +
+    `• O caminho prático para você alcançar ${truncateClean(desireClean, 90)}.\n` +
+    `• A verdade direta desmistificando o mito: "${truncateClean(rawMyth || mythClean, 90)}".\n\n` +
     `🎯 PARA QUEM É ESTE CANAL:\n` +
-    `${rawIdeal || idealClean}\n\n` +
+    `Para você que é ${idealClean}.\n\n` +
     `💡 MEU DIFERENCIAL & METODOLOGIA:\n` +
-    `${rawKnown || 'Possuo uma metodologia prática focada em conversão e resultados reais, sem enrolação e sem métricas de vaidade.'}\n\n` +
-    `🔔 INSCREVA-SE E ATIVE O SININHO para receber vídeos novos todas as semanas!\n\n` +
+    `Eu trabalho com ${knownClean}, sempre com foco em aplicação prática e resultados reais.\n\n` +
+    `🔔 INSCREVA-SE E ATIVE O SININHO para receber minhas aulas novas toda semana!\n\n` +
     `📱 REDES SOCIAIS E CONTATO:\n` +
-    `🌐 Instagram: @${cleanHandle}.oficial\n` +
-    `📩 E-mail profissional: ${data.email || 'contato@' + cleanHandle + '.com'}\n` +
-    `💼 Agende uma Mentoria: linktr.ee/${cleanHandle}`;
+    `${instaLine}\n` +
+    `📩 E-mail profissional: ${data.email || `contato@${cleanHandle}.com`}\n` +
+    `${siteLine}`;
 
-  // 8 magnetic titles customized specifically with the user's detailed answers
-  const titlesTemplates = [
-    { title: `O Maior Mito Revelado: "${mythClean.slice(0, 50)}" (Por Que 90% Erram?)`, duration: '14:25', views: '3.892 visualizações', publishedAt: 'há 3 dias', tag: 'ALERTA DE MERCADO', thumbnailTextPt: 'O GRANDE ERRO' },
-    { title: `Como Resolver a ${painClean.slice(0, 45)} Publicando Apenas 1 Vídeo Por Semana`, duration: '18:10', views: '7.340 visualizações', publishedAt: 'há 1 semana', tag: 'ESTRATÉGIA COMPROVADA', thumbnailTextPt: '1 VÍDEO POR SEMANA' },
-    { title: `O Passo a Passo Para ${desireClean.slice(0, 50)} Sem Gastar Com Tráfego Pago`, duration: '22:04', views: '14.450 visualizações', publishedAt: 'há 2 semanas', tag: 'MÉTODO REVELADO', thumbnailTextPt: 'SEM TRÁFEGO PAGO' },
-    { title: `Quais Vídeos Realmente Trazem Clientes de Verdade (E Não Só Visualizações)?`, duration: '15:48', views: '8.120 visualizações', publishedAt: 'há 3 semanas', tag: 'VENDAS DIRETAS', thumbnailTextPt: 'CLIENTES REAIS' },
-    { title: `Como Aplicar o Método: ${knownClean.slice(0, 40)} No Seu Negócio Hoje`, duration: '16:32', views: '11.980 visualizações', publishedAt: 'há 1 mês', tag: 'AULA PRÁTICA', thumbnailTextPt: 'MÉTODO NA PRÁTICA' },
-    { title: `O Perfil de Cliente Ideal Que Compra No Primeiro Vídeo (Como Atrair?)`, duration: '20:15', views: '9.730 visualizações', publishedAt: 'há 1 mês', tag: 'CASE DE SUCESSO', thumbnailTextPt: 'CLIENTE IDEAL' },
-    { title: `Como Ter Clientes Batendo Na Sua Porta Sem Ficar Refém do Instagram`, duration: '13:50', views: '16.210 visualizações', publishedAt: 'há 2 meses', tag: 'POSICIONAMENTO', thumbnailTextPt: 'SEM INSTAGRAM' },
-    { title: `Masterclass: O Guia Definitivo do YouTube Para Atrair Vendas No Automático`, duration: '34:12', views: '28.500 visualizações', publishedAt: 'há 2 meses', tag: 'MASTERCLASS', thumbnailTextPt: 'GUIA DEFINITIVO' },
+  const shortMyth = truncateClean(mythClean, 28);
+  const shortPain = truncateClean(painClean, 26);
+  const shortDesireTitle = truncateClean(desireClean, 28);
+  const shortKnown = truncateClean(knownClean, 26);
+  const shortNiche = truncateClean(nicheLabel, 22);
+
+  // Niche-clean titles strictly derived from user's own inputs (NO hardcoded marketing/Instagram copy)
+  const templates = [
+    {
+      title: clampTitle(`A Verdade Sobre ${shortMyth} Que Poucos Contam`),
+      duration: '14:25',
+      views: '6.890 visualizações',
+      publishedAt: 'há 3 dias',
+      tag: 'QUEBRA DE MITO',
+      thumbnailTextPt: 'O GRANDE MITO',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, expressive specialist on the right making a skeptical stop gesture, subtle glowing red warning symbol behind, ${visualDirection.studioStyle}, ${visualDirection.lightingMood}, clean dark negative space on the left half for typography, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`Como Superar ${shortPain} Com Um Plano Simples`),
+      duration: '18:10',
+      views: '9.340 visualizações',
+      publishedAt: 'há 1 semana',
+      tag: 'SOLUÇÃO PRÁTICA',
+      thumbnailTextPt: 'FIM DESSE ERRO',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, confident specialist on the right looking directly at camera pointing toward an upward transformation visual, ${visualDirection.nicheVisualMotifs}, ${visualDirection.lightingMood}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`Passo a Passo Para ${shortDesireTitle} Hoje`),
+      duration: '21:04',
+      views: '14.450 visualizações',
+      publishedAt: 'há 2 semanas',
+      tag: 'MÉTODO REVELADO',
+      thumbnailTextPt: 'PASSO A PASSO',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, charismatic specialist on the right with confident smile holding a clean glowing prop related to ${nicheLabel}, ${visualDirection.studioStyle}, ${visualDirection.lightingMood}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`5 Erros Que Travam Seus Resultados em ${shortNiche}`),
+      duration: '15:48',
+      views: '8.120 visualizações',
+      publishedAt: 'há 3 semanas',
+      tag: 'ALERTA',
+      thumbnailTextPt: '5 ERROS FATAIS',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, specialist on the right with intense concerned expression warning the viewer, dramatic rim light in ${visualDirection.paletteHex}, ${visualDirection.studioStyle}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`Na Prática: Como Aplico ${shortKnown}`),
+      duration: '16:32',
+      views: '11.980 visualizações',
+      publishedAt: 'há 1 mês',
+      tag: 'AULA PRÁTICA',
+      thumbnailTextPt: 'MEU MÉTODO',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, focused specialist on the right demonstrating a structured strategy in a sleek dark studio, ${visualDirection.nicheVisualMotifs}, ${visualDirection.lightingMood}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`Por Que a Maioria Falha em ${shortNiche} (E Como Evitar)`),
+      duration: '19:15',
+      views: '10.730 visualizações',
+      publishedAt: 'há 1 mês',
+      tag: 'FAQ DO NICHO',
+      thumbnailTextPt: 'NÃO FAÇA ISSO',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, specialist on the right leaning forward revealing an insider secret with raised eyebrow, dramatic studio bokeh, ${visualDirection.lightingMood}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`Do Zero ao Resultado: Estudo Real em ${shortNiche}`),
+      duration: '13:50',
+      views: '16.210 visualizações',
+      publishedAt: 'há 2 meses',
+      tag: 'CASE REAL',
+      thumbnailTextPt: 'RESULTADO REAL',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, specialist on the right celebrating a breakthrough with a warm authoritative smile, glowing accent light in ${visualDirection.paletteHex}, ${visualDirection.studioStyle}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
+    {
+      title: clampTitle(`Masterclass Completa de ${shortNiche} Para Começar Bem`),
+      duration: '32:12',
+      views: '24.500 visualizações',
+      publishedAt: 'há 2 meses',
+      tag: 'MASTERCLASS',
+      thumbnailTextPt: 'GUIA COMPLETO',
+      imagePromptEn: `Cinematic 16:9 YouTube thumbnail scene for ${nicheLabel}, prestigious studio portrait of the specialist on the right in crisp studio key lighting with subtle ${visualDirection.nicheVisualMotifs} in the background, ${visualDirection.lightingMood}, clean dark negative space on the left half, photorealistic, strictly NO text or letters.`,
+    },
   ];
 
-  const videos: VideoItem[] = titlesTemplates.map((item, idx) => ({
+  const videos: VideoItem[] = templates.map((item, idx) => ({
     id: idx + 1,
     title: item.title,
     views: item.views,
     publishedAt: item.publishedAt,
     duration: item.duration,
-    thumbnailUrl: generateThumbnailImageDataUrl({
-      title: item.title,
-      textOverlay: item.thumbnailTextPt,
-      niche: data.niche,
-      userPhoto: data.profilePhoto,
-      tag: item.tag,
-      index: idx,
-    }),
+    thumbnailUrl: undefined,
     isThumbnailRevealed: false,
+    thumbnailStatus: 'idle',
+    thumbnailIsRealAI: false,
     tag: item.tag,
     thumbnailTextPt: item.thumbnailTextPt,
+    imagePromptEn: item.imagePromptEn,
   }));
 
-  const bannerUrl = generateBannerImageDataUrl({
-    sloganText: bannerSubtitle,
-    subtextNote: bannerNote,
-    niche: data.niche,
-  });
-
   return {
-    channelName: name,
+    channelName: `${name} | ${nicheUpper}`,
     handle,
-    subscribers: '3,48 mil inscritos',
+    subscribers: '8,42 mil inscritos',
     videoCount: '52 vídeos',
-    totalViews: '136.850 visualizações',
-    joinedDate: '18 de ago. de 2025',
+    totalViews: '246.850 visualizações',
+    joinedDate: 'Inscreveu-se em 18 de ago. de 2024',
     country: 'Brasil',
-    email: data.email,
+    email: data.email?.trim() || undefined,
     website: data.website?.trim() || undefined,
     instagram: data.instagram?.trim() || undefined,
     descriptionShort,
     descriptionFull,
-    bannerTitle,
+    bannerTitle: `${name.toUpperCase()} | ${nicheUpper}`,
     bannerSubtitle,
     bannerNote,
-    bannerUrl,
-    bannerGradient: getGradientByNiche(data.niche),
+    bannerAccentColor: visualDirection.paletteHex,
+    bannerIconConcept,
+    bannerImagePromptEn: `Minimalist matte dark studio YouTube banner visual emblem: single glowing ${bannerIconConcept}, neon ${visualDirection.paletteHex} ambient aura on pure matte charcoal #09090B background, ultra-clean vector-like 3D icon, strictly NO text.`,
+    bannerUrl: undefined,
+    bannerStatus: 'idle',
+    bannerIsRealAI: false,
+    bannerGradient: getGradientByNiche(nicheLabel),
+    visualDirection,
+    isRealAI: false,
     videos,
   };
 }
 
-function getGradientByNiche(niche: string): string {
+export function getGradientByNiche(niche: string): string {
   const n = (niche || '').toLowerCase();
-  if (n.includes('saúde') || n.includes('nutri') || n.includes('fit') || n.includes('emagre')) {
-    return 'from-emerald-900 via-teal-900 to-slate-900';
+  if (n.includes('saúde') || n.includes('saude') || n.includes('nutri') || n.includes('fit') || n.includes('emagre')) {
+    return 'from-emerald-950 via-teal-950 to-neutral-950';
   }
   if (n.includes('finan') || n.includes('invest') || n.includes('dinheiro')) {
-    return 'from-amber-950 via-yellow-900 to-stone-900';
+    return 'from-amber-950 via-emerald-950 to-neutral-950';
   }
-  if (n.includes('market') || n.includes('vendas') || n.includes('negóci') || n.includes('youtube')) {
-    return 'from-purple-950 via-indigo-950 to-slate-900';
+  if (n.includes('advoc') || n.includes('direito') || n.includes('juríd')) {
+    return 'from-amber-950 via-stone-900 to-neutral-950';
   }
   if (n.includes('tecnologia') || n.includes('program') || n.includes('dev')) {
-    return 'from-blue-950 via-cyan-950 to-gray-900';
+    return 'from-blue-950 via-cyan-950 to-neutral-950';
+  }
+  if (n.includes('odonto') || n.includes('dent')) {
+    return 'from-cyan-950 via-slate-900 to-neutral-950';
   }
   return 'from-red-950 via-neutral-900 to-black';
 }
